@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fam3 prototipe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday, warm and calm: a family app grandparents and teenagers both trust
+   IDEA a family album that grows like a teak tree: deep teak field, marigold for "you"
+   PICTURE the live phone app itself, with the interactive tree as its first screen
+   COLOUR teak green ground (the tree grows), white app, marigold accent, indigo for linked families
+   TYPE Plus Jakarta Sans (made in Jakarta) for everything, 18px base, scalable to 24px
+   LAYOUT laptop: notes left, phone right; phone: the app fills the screen, notes below */
+:root{color-scheme:light dark;
+--field:light-dark(#123f30,#0a1f17);--fieldInk:#eef6f1;--fieldMuted:#b9d3c6;
+--bg:light-dark(#ffffff,#0f1714);--ink:light-dark(#14201b,#eef3f0);--muted:light-dark(#4f5c56,#a9b7b0);
+--line:light-dark(#d5ded9,#2a3a33);--soft:light-dark(#f3f7f5,#16211d);--card:light-dark(#ffffff,#16211d);
+--teak:light-dark(#1d5b45,#7fd6ae);--teakInk:light-dark(#ffffff,#0b1a14);--teakSoft:light-dark(#e4f0ea,#173329);
+--sun:#f0a020;--sunSoft:light-dark(#fff3dc,#3a2d12);
+--link:light-dark(#3a55c9,#a5b4ff);--linkSoft:light-dark(#e9edff,#1d2546);
+--warn:light-dark(#b3261e,#ffb4ab);--fs:18px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--field);color:var(--fieldInk);font:16px/1.55 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:clamp(24px,5vw,72px);max-width:1240px;margin:0 auto;padding:40px max(5vw,16px);align-items:start}
+.brief h1{font-size:clamp(32px,4vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 12px;text-wrap:balance}
+.brief p{color:var(--fieldMuted);max-width:56ch;margin:0 0 20px}
+.goto{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:8px;margin:0 0 24px}
+.goto button{min-height:48px;border-radius:12px;border:1px solid #ffffff38;background:#ffffff10;color:var(--fieldInk);text-align:left;padding:8px 14px;font-weight:600}
+.goto button[aria-current=true]{background:var(--fieldInk);color:#123f30;border-color:var(--fieldInk)}
+.why{background:#ffffff0f;border:1px solid #ffffff26;border-radius:16px;padding:18px 20px}
+.why h2{font-size:20px;margin:0 0 8px}
+.why ul{margin:0;padding-left:20px;color:var(--fieldInk)}
+.why li{margin:6px 0}
+.small{font-size:13px;color:var(--fieldMuted);margin-top:16px}
+.device{width:390px;height:844px;border-radius:48px;padding:12px;background:#0b0f0d;box-shadow:0 30px 60px #00000055;position:sticky;top:24px}
+.app{position:relative;height:100%;border-radius:38px;overflow:hidden;background:var(--bg);color:var(--ink);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;font-size:var(--fs)}
+.status{grid-row:1;display:flex;justify-content:space-between;padding:12px 28px 4px;font-size:14px;font-weight:700}
+.top{grid-row:2;display:flex;align-items:center;gap:8px;padding:6px 16px 10px;border-bottom:1px solid var(--line)}
+.top h2{font-size:1.25em;line-height:1.2;margin:0;flex:1}
+.pill{min-height:48px;min-width:48px;border-radius:24px;border:1px solid var(--line);background:var(--card);display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 14px;font-weight:700;font-size:.8em}
+.pill svg{width:20px;height:20px}
+.screens{grid-row:3;position:relative;overflow:hidden}
+#toastBox{display:contents}
+.screen{position:absolute;inset:0;overflow-y:auto;padding:16px 16px 32px;opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .25s,transform .25s}
+.screen.on{opacity:1;transform:none;pointer-events:auto}
+.nav{grid-row:4;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line);padding:6px 4px 18px;background:var(--bg)}
+.nav button{border:0;background:none;display:grid;justify-items:center;gap:2px;padding:6px 0;min-height:56px;font-size:12.5px;font-weight:600;color:var(--muted);border-radius:14px}
+.nav svg{width:24px;height:24px}
+.nav button[aria-current=true]{color:var(--teak)}
+.nav button[aria-current=true] .ic{background:var(--teakSoft)}
+.nav .ic{display:grid;place-items:center;width:52px;height:30px;border-radius:15px;transition:background .2s}
+.nav .add .ic{background:var(--teak);color:var(--teakInk)}
+/* tree */
+#s-pohon{padding:0;overflow:hidden}
+.canvas{position:absolute;inset:0;touch-action:none;cursor:grab;background:radial-gradient(circle at 1px 1px,var(--line) 1px,transparent 0) 0 0/22px 22px}
+.world{position:absolute;left:0;top:0;transform-origin:0 0;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.world.drag{transition:none}
+.world svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.pc{position:absolute;width:176px;height:92px;border-radius:16px;background:var(--card);border:1.5px solid var(--line);display:flex;align-items:center;gap:8px;padding:8px 10px;text-align:left;font-size:14px;line-height:1.2;box-shadow:0 2px 0 var(--line);animation:pop .4s backwards}
+.pc b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:16px;line-height:1.2;overflow:hidden}
+.pc small{color:var(--muted);font-size:13.5px;white-space:nowrap}
+.pc.me{border:2.5px solid var(--sun);background:var(--sunSoft)}
+.pc.dead{background:var(--soft)}
+.pc.dead .av{filter:grayscale(1);opacity:.75}
+.pc.lk{border:1.5px dashed var(--link);background:var(--linkSoft)}
+.av{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px;background:var(--teakSoft);color:var(--teak)}
+.lk .av{background:var(--card);color:var(--link)}
+@keyframes pop{from{opacity:0;transform:scale(.85)}}
+.tools{position:absolute;left:12px;right:12px;bottom:12px;display:flex;justify-content:center;gap:8px}
+.tools .pill{box-shadow:0 2px 8px #0002}
+.hint{position:absolute;left:12px;right:12px;top:12px;display:flex;gap:10px;align-items:center;background:var(--linkSoft);border:1px solid var(--link);border-radius:16px;padding:10px 12px;font-size:.8em}
+.hint button{flex:none}
+.hint span{flex:1}
+.edge{fill:none;stroke:var(--muted);stroke-width:2}
+.edge.lk{stroke:var(--link);stroke-dasharray:6 5}
+.edge.new{stroke-dasharray:600;animation:draw 1s ease-out}
+@keyframes draw{from{stroke-dashoffset:600}}
+/* list */
+label.lb{display:block;font-weight:700;margin:0 0 6px}
+.in{width:100%;min-height:56px;border-radius:14px;border:2px solid var(--line);background:var(--card);padding:0 16px;font-size:1em}
+.in:focus{border-color:var(--teak);outline:none}
+.grp{margin:20px 0 4px;font-size:.85em;color:var(--muted);font-weight:700}
+.row{width:100%;display:flex;align-items:center;gap:12px;min-height:72px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;padding:8px 2px}
+.row .t{flex:1}
+.row b{display:block;font-size:1em}
+.row small{color:var(--muted);font-size:.8em}
+.tag{font-size:12.5px;font-weight:700;border-radius:8px;padding:2px 8px;background:var(--teakSoft);color:var(--teak);white-space:nowrap}
+.tag.lk{background:var(--linkSoft);color:var(--link)}
+/* buttons, cards */
+.btn{min-height:56px;width:100%;border-radius:16px;border:0;background:var(--teak);color:var(--teakInk);font-weight:700;font-size:1em;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 18px;transition:transform .15s}
+.btn:active{transform:scale(.97)}
+.btn.ghost{background:none;border:2px solid var(--line);color:var(--ink)}
+.btn.link{background:var(--link);color:#fff}
+.btn svg{width:22px;height:22px}
+.card{border:1px solid var(--line);border-radius:20px;padding:18px;background:var(--card);margin-bottom:14px}
+.card h3{margin:0 0 6px;font-size:1.05em}
+.mut{color:var(--muted);font-size:.85em;margin:0 0 12px}
+.stack{display:grid;gap:10px}
+/* wizard */
+.prog{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin:4px 0 8px}
+.prog i{display:block;height:100%;background:var(--teak);transition:width .3s}
+.q{font-size:1.4em;line-height:1.2;margin:18px 0 18px;letter-spacing:-.01em}
+.choice{width:100%;min-height:68px;border-radius:16px;border:2px solid var(--line);background:var(--card);display:flex;align-items:center;gap:12px;padding:10px 16px;text-align:left;font-weight:700}
+.choice small{display:block;font-weight:500;color:var(--muted);font-size:.8em}
+.choice[aria-pressed=true]{border-color:var(--teak);background:var(--teakSoft)}
+.choice:disabled{opacity:.55;cursor:not-allowed}
+.err{color:var(--warn);font-weight:700;font-size:.85em;margin:0 0 8px}
+.wbar{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;margin-top:22px}
+.wbar .ghost{width:auto}
+.slide{animation:sl .3s}
+@keyframes sl{from{opacity:0;transform:translateX(24px)}}
+/* code */
+.code{font-size:1.6em;font-weight:800;letter-spacing:.06em;text-align:center;margin:10px 0;white-space:nowrap}
+.qr{display:block;width:150px;height:150px;margin:8px auto;border-radius:12px;background:#fff;padding:8px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.match{display:flex;align-items:center;gap:10px;padding:12px;border-radius:16px;border:2px solid var(--line);margin:10px 0}
+.score{font-weight:800;color:var(--teak);white-space:nowrap}
+.linkline{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--teak),var(--link));transform-origin:left;animation:grow .8s}
+@keyframes grow{from{transform:scaleX(0)}}
+/* relationship */
+.result{border-radius:20px;background:var(--teakSoft);padding:18px;margin:16px 0}
+.result .big{font-size:1.45em;font-weight:800;line-height:1.15;letter-spacing:-.01em}
+.chain{list-style:none;padding:0;margin:14px 0 0}
+.chain li{display:flex;align-items:center;gap:10px;padding:6px 0;position:relative;animation:pop .35s backwards}
+.chain li+li::before{content:"";position:absolute;left:21px;top:-10px;height:16px;border-left:2px solid var(--teak)}
+.chain .av{width:44px;height:44px;background:var(--card);border:2px solid var(--teak)}
+.chain small{color:var(--muted)}
+/* sheet */
+.scrim{position:absolute;inset:0;background:#0009;opacity:0;pointer-events:none;transition:opacity .25s;z-index:5}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:86%;overflow-y:auto;background:var(--bg);border-radius:28px 28px 0 0;padding:10px 20px 28px;transform:translateY(105%);transition:transform .35s cubic-bezier(.2,.8,.2,1);z-index:6}
+.sheet.on{transform:none}
+.grab{width:44px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 10px}
+.hero{display:flex;gap:14px;align-items:center;margin:8px 0 14px}
+.hero .av{width:72px;height:72px;font-size:24px}
+.hero h3{margin:0;font-size:1.3em;line-height:1.15}
+.facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;margin:12px 0 18px;font-size:.9em}
+.facts dt{color:var(--muted)}
+.facts dd{margin:0;font-weight:600}
+.priv{display:flex;gap:8px;align-items:center;font-size:.8em;color:var(--muted);margin:0 0 14px}
+.priv svg{width:18px;height:18px;flex:none}
+/* toast */
+.toast{position:absolute;left:12px;right:12px;bottom:92px;background:var(--ink);color:var(--bg);border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:8px;font-size:.8em;z-index:4;animation:pop .3s}
+.toast button{min-height:44px;border-radius:12px;border:1px solid currentColor;background:none;color:inherit;padding:0 12px;font-weight:700;flex:none}
+.toast span{flex:1}
+@media(max-width:860px){.stage{grid-template-columns:minmax(0,1fr);padding:0}.device{order:-1;width:100%;height:100svh;border-radius:0;padding:0;position:relative;top:0;box-shadow:none}.app{border-radius:0}.status{display:none}.brief{padding:32px 16px}}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="brief">
+    <h1>fam3: satu pohon untuk semua umur</h1>
+    <p>Prototipe interaktif tampilan HP. Semua tombol bisa dicoba: geser dan perbesar pohon, ketuk orang untuk membuka profil, tambah anak, sambungkan pohon keluarga lain dengan kode, dan cek hubungan dua orang.</p>
+    <div class="goto" id="goto"></div>
+    <div class="why" id="why"></div>
+    <p class="small">Nama, tanggal dan kode keluarga di prototipe ini adalah contoh. Tema gelap mengikuti pengaturan perangkat.</p>
+  </section>
+  <div class="device">
+    <div class="app" id="app">
+      <div class="status" aria-hidden="true"><span>09.41</span><span>5G ▮▮▮</span></div>
+      <header class="top">
+        <button class="pill" id="back" aria-label="Kembali" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 5l-7 7 7 7"/></svg>Kembali</button>
+        <h2 id="title">Pohon keluarga</h2>
+        <button class="pill" id="aa" aria-label="Ubah ukuran teks">Aa <span id="aaV">18</span></button>
+      </header>
+      <div class="screens">
+        <section class="screen on" id="s-pohon">
+          <div class="canvas" id="canvas"><div class="world" id="world"></div></div>
+          <div class="hint" id="hint"><span><b>Sari</b> punya pohon keluarganya sendiri?</span><button class="pill" data-go="sambung">Sambungkan</button><button class="pill" id="hintX" aria-label="Tutup saran">Nanti</button></div>
+          <div class="tools">
+            <button class="pill" id="zout">− Kecil</button>
+            <button class="pill" id="zme">Ke saya</button>
+            <button class="pill" id="zin">+ Besar</button>
+          </div>
+        </section>
+        <section class="screen" id="s-daftar">
+          <label class="lb" for="q">Cari nama</label>
+          <input class="in" id="q" type="search" placeholder="Contoh: Rina" autocomplete="off">
+          <div id="list"></div>
+        </section>
+        <section class="screen" id="s-tambah"><div id="wiz"></div></section>
+        <section class="screen" id="s-sambung"><div id="link"></div></section>
+        <section class="screen" id="s-hubungan">
+          <p class="mut">Pilih dua orang. fam3 menjelaskan hubungannya dengan istilah keluarga sehari-hari.</p>
+          <div class="stack">
+            <div><label class="lb" for="ra">Orang pertama</label><select class="in" id="ra"></select></div>
+            <div><label class="lb" for="rb">Orang kedua</label><select class="in" id="rb"></select></div>
+          </div>
+          <div id="rel"></div>
+        </section>
+      </div>
+      <nav class="nav" id="nav" aria-label="Menu utama"></nav>
+      <div class="scrim" id="scrim"></div>
+      <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shName"></div>
+      <div id="toastBox"></div>
+    </div>
+  </div>
+</div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ic={
+pohon:'<path d="M12 3v18M12 8l-5 4M12 12l5-4M7 12v3M17 8v3"/><circle cx="12" cy="5" r="2"/>',
+daftar:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+tambah:'<path d="M12 5v14M5 12h14"/>',
+sambung:'<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+hubungan:'<circle cx="7" cy="7" r="3"/><circle cx="17" cy="17" r="3"/><path d="M9 9l6 6"/>',
+lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/>',
+send:'<path d="M4 12l16-8-6 16-3-7z"/>',
+check:'<path d="M5 12l5 5 9-10"/>'};
+const svg=(k,w)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w||2.2}" stroke-linecap="round" stroke-linejoin="round">${ic[k]}</svg>`;
+const tabs=[['pohon','Pohon','Pohon keluarga'],['daftar','Daftar','Daftar keluarga'],['tambah','Tambah','Tambah anggota'],['sambung','Sambung','Sambungkan pohon'],['hubungan','Hubungan','Cek hubungan']];
+const notes={
+pohon:['Pohon berpusat pada Anda (kartu kuning). Geser dengan jari, atau pakai tombol Besar, Kecil dan Ke saya, jadi tidak ada gerakan yang wajib presisi.','Orang yang sudah wafat diberi awalan Alm./Almh. dan foto abu-abu, sesuai kebiasaan di Indonesia.','Garis putus-putus biru muncul setelah pohon keluarga lain tersambung. Coba alurnya lewat tombol Sambungkan.'],
+daftar:['Banyak orang tua lebih nyaman membaca daftar daripada menggeser kanvas, jadi setiap pohon juga punya tampilan Daftar.','Kelompok disusun dari sudut pandang Anda: orang tua, saudara, pasangan, anak, keluarga besar.','Label pencarian selalu terlihat di atas kolom, bukan hilang saat mengetik.'],
+tambah:['Satu pertanyaan per layar, tombol besar, dan tombol Kembali yang selalu terlihat.','Tanggal boleh diisi "hanya tahun", "sekitar" atau "tidak tahu", karena tanggal lahir kakek-nenek sering tidak tercatat.','Setelah disimpan, muncul pesan dengan tombol Urungkan yang tidak hilang sendiri.'],
+sambung:['Seperti kode teman di game: setiap pohon punya Kode Keluarga yang bisa dibagikan lewat WhatsApp atau QR.','Keluarga lain memasukkan kode, memilih orang yang sama, lalu pemilik pohon menyetujui. Data tidak disalin dan tidak saling timpa.','Sambungan bisa diputus kapan saja. Orang yang masih hidup tetap privat untuk orang di luar keluarga.'],
+hubungan:['Pertanyaan paling sering di keluarga besar: "Dia itu siapanya saya?"','Istilahnya istilah keluarga sehari-hari: pakde, bulik, sepupu, ipar, mertua, besan. Istilah daerah lain bisa ditambahkan.','Jalur hubungan ditampilkan langkah demi langkah. Coba Bambang dan Joko setelah pohon Wulandari tersambung.']};
+
+/* ---------- data (contoh) ---------- */
+const P={
+soedarmo:{n:'H. Soedarmo',g:'L',b:1938,d:2015,pl:'Klaten'},
+siti:{n:'Hj. Siti Aminah',g:'P',b:1942,pl:'Klaten'},
+wiryo:{n:'Wiryo Hartono',g:'L',b:1935,d:2009,pl:'Magelang'},
+sri:{n:'Sri Rahayu',g:'P',b:1940,d:2020,pl:'Magelang'},
+dewi:{n:'Dewi Kartika',g:'P',b:1970,par:['soedarmo','siti'],pl:'Yogyakarta'},
+hadi:{n:'Hadi Purnomo',g:'L',b:1962,par:['soedarmo','siti'],pl:'Klaten'},
+ratna:{n:'Ratna Sari',g:'P',b:1964,pl:'Solo'},
+bambang:{n:'Bambang Sutrisno',g:'L',b:1965,par:['soedarmo','siti'],pl:'Klaten'},
+endang:{n:'Endang Lestari',g:'P',b:1968,par:['wiryo','sri'],pl:'Magelang'},
+rina:{n:'Rina Purnamasari',g:'P',b:1994,par:['hadi','ratna'],pl:'Solo'},
+nadia:{n:'Nadia Putri',g:'P',b:1998,par:['bambang','endang'],pl:'Yogyakarta'},
+andi:{n:'Andi Pratama',g:'L',b:1992,par:['bambang','endang'],pl:'Yogyakarta',me:1},
+sari:{n:'Sari Wulandari',g:'P',b:1993,pl:'Semarang'},
+kirana:{n:'Kirana Ayu',g:'P',b:2019,par:['andi','sari'],pl:'Yogyakarta'},
+bima:{n:'Bima Arya',g:'L',b:2022,par:['andi','sari'],pl:'Yogyakarta'},
+joko:{n:'Joko Susilo',g:'L',b:1963,pl:'Semarang',lk:1},
+wati:{n:'Wati Handayani',g:'P',b:1966,pl:'Semarang',lk:1},
+dimas:{n:'Dimas Wicaksono',g:'L',b:1996,par:['joko','wati'],pl:'Semarang',lk:1}};
+const couples=[['soedarmo','siti'],['wiryo','sri'],['hadi','ratna'],['bambang','endang'],['andi','sari'],['joko','wati']];
+const pos={soedarmo:[1.6,0],siti:[2.6,0],wiryo:[4.4,0],sri:[5.4,0],dewi:[0,1],hadi:[1.1,1],ratna:[2.1,1],bambang:[3.3,1],endang:[4.3,1],joko:[5.7,1],wati:[6.7,1],rina:[1.1,2],nadia:[2.25,2],andi:[3.35,2],sari:[4.4,2],dimas:[5.55,2],kirana:[3.35,3],bima:[4.4,3]};
+const st={tab:'pohon',fs:18,linked:false,flow:'idle',code:'',wz:{step:0},added:[],sel:null};
+const vis=id=>P[id]&&(!P[id].lk||st.linked);
+const ids=()=>Object.keys(P).filter(vis);
+const spouseOf=id=>{for(const c of couples){if(c[0]===id&&vis(c[1]))return c[1];if(c[1]===id&&vis(c[0]))return c[0]}return null};
+const parents=id=>(P[id].par||[]).filter(vis);
+const kids=id=>ids().filter(k=>parents(k).includes(id));
+const first=id=>P[id].n.replace(/^(H\.|Hj\.)\s*/,'').split(' ')[0];
+const dead=id=>!!P[id].d;
+const disp=id=>(dead(id)?(P[id].g==='L'?'Alm. ':'Almh. '):'')+P[id].n;
+const years=id=>P[id].b?(P[id].d?`${P[id].b} – ${P[id].d}`:`Lahir ${P[id].b}`):'Tahun belum diisi';
+const ini=id=>P[id].n.replace(/^(H\.|Hj\.)\s*/,'').split(' ').map(w=>w[0]).slice(0,2).join('');
+
+/* ---------- relationship ---------- */
+function anc(id){const m=new Map([[id,[id]]]);const q=[id];while(q.length){const x=q.shift();for(const p of parents(x))if(!m.has(p)){m.set(p,[...m.get(x),p]);q.push(p)}}return m}
+function blood(a,b){const A=anc(a),B=anc(b);let best=null;for(const [x,pa] of A)if(B.has(x)){const pb=B.get(x);const s=pa.length+pb.length;if(!best||s<best.s)best={s,da:pa.length-1,db:pb.length-1,path:[...pa,...pb.slice(0,-1).reverse()]}}return best}
+const gw=(id,l,p)=>P[id].g==='L'?l:p;
+function bloodTerm(a,b,r){const {da,db}=r;
+ if(da===0)return ['anak','cucu','cicit','canggah'][db-1]||'keturunan';
+ if(db===0)return da===1?gw(b,'ayah','ibu'):da===2?gw(b,'kakek','nenek'):da===3?'buyut':'leluhur';
+ if(da===1&&db===1)return (P[b].b<P[a].b?'kakak':'adik')+gw(b,' laki-laki',' perempuan');
+ if(da===2&&db===1){const p=r.path[1];return P[b].b<P[p].b?gw(b,'pakde','bude'):gw(b,'paklik','bulik')}
+ if(da===1&&db===2)return 'keponakan';
+ if(da===2&&db===2)return 'sepupu';
+ if(da===3&&db===3)return 'sepupu dua kali';
+ if(da===3&&db===2)return 'sepupu ayah/ibu';
+ if(da===2&&db===3)return 'anak sepupu';
+ return 'kerabat';}
+function relate(a,b){
+ if(a===b)return {t:'orang yang sama',path:[a]};
+ if(spouseOf(a)===b)return {t:gw(b,'suami','istri'),path:[a,b]};
+ let r=blood(a,b);if(r)return {t:bloodTerm(a,b,r),path:r.path};
+ const sa=spouseOf(a);
+ if(sa){r=blood(sa,b);if(r){if(r.da===1&&r.db===0)return {t:gw(b,'ayah mertua','ibu mertua'),path:[a,...r.path]};if(r.da===1&&r.db===1)return {t:'ipar',path:[a,...r.path]};return {t:bloodTerm(sa,b,r)+' dari pasangan',path:[a,...r.path]}}}
+ const sb=spouseOf(b);
+ if(sb){r=blood(a,sb);if(r){if(r.da===0&&r.db===1)return {t:'menantu',path:[...r.path,b]};if(r.da===1&&r.db===1)return {t:'ipar',path:[...r.path,b]};if(r.da===2&&r.db===1){const t=bloodTerm(a,sb,r);const m={pakde:'bude',bude:'pakde',paklik:'bulik',bulik:'paklik'};return {t:m[t]||t,path:[...r.path,b]}}}}
+ for(const k of kids(a)){const s=spouseOf(k);if(s&&parents(s).includes(b))return {t:'besan',path:[a,k,s,b]}}
+ return null}
+const stepWord=(x,y)=>{if(spouseOf(x)===y)return 'pasangannya';if(parents(x).includes(y))return gw(y,'ayahnya','ibunya');if(parents(y).includes(x))return 'anaknya';return ''};
+
+/* ---------- shell ---------- */
+$('#nav').innerHTML=tabs.map(([k,l])=>`<button data-go="${k}" class="${k==='tambah'?'add':''}"><span class="ic">${svg(k)}</span>${l}</button>`).join('');
+$('#goto').innerHTML=tabs.map(([k,,t])=>`<button data-go="${k}">${t}</button>`).join('');
+function go(k){st.tab=k;document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id==='s-'+k));
+ document.querySelectorAll('[data-go]').forEach(b=>{if(b.closest('#nav,#goto'))b.setAttribute('aria-current',b.dataset.go===k)});
+ const t=tabs.find(x=>x[0]===k);$('#title').textContent=t[2];
+ $('#why').innerHTML=`<h2>Kenapa begini</h2><ul>${notes[k].map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`;
+ $('#back').hidden=k==='pohon';closeSheet();render()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go);const p=e.target.closest('[data-p]');if(p&&!moved)openSheet(p.dataset.p)});
+$('#back').onclick=()=>go('pohon');
+$('#aa').onclick=()=>{st.fs=st.fs>=24?18:st.fs+3;$('#app').style.setProperty('--fs',st.fs+'px');$('#aaV').textContent=st.fs};
+
+/* ---------- tree ---------- */
+const U=200,GY=170,CW=176,CH=92;let view={x:0,y:0,k:.8},moved=false;
+const cx=id=>pos[id][0]*U+CW/2,cy=id=>pos[id][1]*GY;
+function drawTree(fresh){const W=$('#world');const people=ids().filter(i=>pos[i]);
+ let e='';const famKey=new Map();
+ for(const id of people){const ps=parents(id).filter(p=>pos[p]);if(!ps.length)continue;const k=ps.sort().join('+');if(!famKey.has(k))famKey.set(k,[]);famKey.get(k).push(id)}
+ for(const c of couples){if(!vis(c[0])||!vis(c[1])||!pos[c[0]]||!pos[c[1]])continue;const [l,r]=pos[c[0]][0]<pos[c[1]][0]?c:[c[1],c[0]];const lk=P[c[0]].lk||P[c[1]].lk||(c.includes('sari')&&false);e+=`<path class="edge${lk?' lk':''}" d="M${pos[l][0]*U+CW} ${cy(l)+CH/2}H${pos[r][0]*U}"/>`}
+ for(const [k,ch] of famKey){const ps=k.split('+');const lk=ps.some(p=>P[p].lk);const mx=ps.length>1?(cx(ps[0])+cx(ps[1]))/2:cx(ps[0]);const py=cy(ps[0])+CH/2;const midY=cy(ch[0])-26;const xs=ch.map(cx);
+  e+=`<path class="edge${lk?' lk':''}${lk&&fresh?' new':''}" d="M${mx} ${py}V${midY}M${Math.min(mx,...xs)} ${midY}H${Math.max(mx,...xs)}${xs.map(x=>`M${x} ${midY}V${midY+26}`).join('')}"/>`}
+ W.innerHTML=`<svg width="1500" height="640">${e}</svg>`+people.map((id,i)=>`<button class="pc${P[id].me?' me':''}${dead(id)?' dead':''}${P[id].lk?' lk':''}" data-p="${id}" style="left:${pos[id][0]*U}px;top:${cy(id)}px;animation-delay:${(P[id].lk&&fresh?i*40:i*25)}ms"><span class="av">${esc(ini(id))}</span><span><b>${esc(disp(id))}</b><small>${esc(years(id))}</small></span></button>`).join('');
+ $('#hint').style.display=st.linked||st.hintOff?'none':'flex'}
+$('#hintX').onclick=()=>{st.hintOff=1;$('#hint').style.display='none'};
+function apply(){$('#world').style.transform=`translate(${view.x}px,${view.y}px) scale(${view.k})`}
+function center(id,k){const c=$('#canvas');view.k=k||view.k;view.x=c.clientWidth/2-cx(id)*view.k;view.y=c.clientHeight/2-(cy(id)+CH/2)*view.k;apply()}
+{const c=$('#canvas');let s=null;
+ c.addEventListener('pointerdown',e=>{s={x:e.clientX,y:e.clientY,vx:view.x,vy:view.y};moved=false;$('#world').classList.add('drag')});
+ c.addEventListener('pointermove',e=>{if(!s)return;const dx=e.clientX-s.x,dy=e.clientY-s.y;if(Math.abs(dx)+Math.abs(dy)>6)moved=true;view.x=s.vx+dx;view.y=s.vy+dy;apply()});
+ const end=()=>{s=null;$('#world').classList.remove('drag');setTimeout(()=>moved=false,0)};
+ c.addEventListener('pointerup',end);c.addEventListener('pointerleave',end);
+ c.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY<0?1.12:1/1.12)},{passive:false})}
+function zoom(f){const c=$('#canvas');const k=Math.min(1.6,Math.max(.4,view.k*f));const mx=c.clientWidth/2,my=c.clientHeight/2;view.x=mx-(mx-view.x)*k/view.k;view.y=my-(my-view.y)*k/view.k;view.k=k;apply()}
+$('#zin').onclick=()=>zoom(1.2);$('#zout').onclick=()=>zoom(1/1.2);$('#zme').onclick=()=>center('andi');
+
+/* ---------- list ---------- */
+function groupOf(id){if(P[id].me)return 'Anda';const r=relate('andi',id);if(!r)return 'Lainnya';const t=r.t;
+ if(/^(ayah|ibu)$/.test(t))return 'Orang tua';if(/kakak|adik/.test(t))return 'Saudara';if(/suami|istri/.test(t))return 'Pasangan';if(/^(anak|cucu)$/.test(t))return 'Anak dan cucu';if(P[id].lk||/mertua|ipar|besan/.test(t))return 'Keluarga pasangan';return 'Keluarga besar'}
+function drawList(){const q=$('#q').value.trim().toLowerCase();const order=['Anda','Orang tua','Saudara','Pasangan','Anak dan cucu','Keluarga besar','Keluarga pasangan','Lainnya'];const g={};
+ for(const id of ids()){if(q&&!P[id].n.toLowerCase().includes(q))continue;(g[groupOf(id)]=g[groupOf(id)]||[]).push(id)}
+ const html=order.filter(k=>g[k]).map(k=>`<div class="grp">${k}</div>`+g[k].sort((a,b)=>(P[a].b||0)-(P[b].b||0)).map(id=>{const r=P[id].me?null:relate('andi',id);return `<button class="row" data-p="${id}"><span class="av">${esc(ini(id))}</span><span class="t"><b>${esc(disp(id))}</b><small>${esc(years(id))} · ${esc(P[id].pl||'')}</small></span>${r?`<span class="tag${P[id].lk?' lk':''}">${esc(r.t)}</span>`:'<span class="tag">Anda</span>'}</button>`}).join('')).join('');
+ $('#list').innerHTML=html||`<p class="mut" style="margin-top:20px">Tidak ada nama yang cocok dengan "${esc(q)}". Coba ejaan lain, misalnya Soe atau Su.</p>`}
+$('#q').oninput=drawList;
+
+/* ---------- profile sheet ---------- */
+function openSheet(id){const r=P[id].me?null:relate('andi',id);const sp=spouseOf(id);const ks=kids(id);
+ $('#sheet').innerHTML=`<div class="grab"></div><div class="hero"><span class="av">${esc(ini(id))}</span><div><h3 id="shName">${esc(disp(id))}</h3><span class="tag${P[id].lk?' lk':''}">${P[id].me?'Ini Anda':r?esc(r.t[0].toUpperCase()+r.t.slice(1))+' Anda':'Belum tersambung'}</span></div></div>
+ ${P[id].lk?`<p class="priv">${svg('sambung')}Dari pohon Keluarga Wulandari. Datanya tetap milik keluarga tersebut.</p>`:''}
+ ${!dead(id)?`<p class="priv">${svg('lock')}Masih hidup: hanya terlihat oleh anggota keluarga.</p>`:''}
+ <dl class="facts"><dt>Lahir</dt><dd>${P[id].b||'Belum diisi'}${P[id].pl?', '+esc(P[id].pl):''}</dd>${dead(id)?`<dt>Wafat</dt><dd>${P[id].d}</dd>`:''}${sp?`<dt>Pasangan</dt><dd>${esc(disp(sp))}</dd>`:''}${ks.length?`<dt>Anak</dt><dd>${ks.map(k=>esc(first(k))).join(', ')}</dd>`:''}</dl>
+ <div class="stack"><button class="btn" id="shTree">Lihat di pohon</button>${P[id].me?'':`<button class="btn ghost" id="shRel">Jelaskan hubungannya</button>`}<button class="btn ghost" id="shClose">Tutup</button></div>`;
+ $('#sheet').classList.add('on');$('#scrim').classList.add('on');$('#shClose').focus();
+ $('#shClose').onclick=closeSheet;$('#shTree').onclick=()=>{go('pohon');setTimeout(()=>center(id),60)};
+ if($('#shRel'))$('#shRel').onclick=()=>{$('#ra').value='andi';$('#rb').value=id;go('hubungan')}}
+function closeSheet(){$('#sheet').classList.remove('on');$('#scrim').classList.remove('on')}
+$('#scrim').onclick=closeSheet;document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+
+/* ---------- wizard ---------- */
+const W5=5;
+function drawWiz(){const w=st.wz;const s=w.step;let body='';
+ if(s===0)body=`<h3 class="q">Siapa yang ingin Anda tambahkan untuk <b>Andi</b>?</h3><div class="stack">${[['anak','Anak','Anak dari Andi dan Sari',0],['saudara','Saudara kandung','Kakak atau adik Andi',0],['ortu','Orang tua','Ayah dan ibu sudah lengkap',1],['pasangan','Pasangan','Bisa ditambah dari profil',1]].map(([k,t,d,dis])=>`<button class="choice" data-rel="${k}" aria-pressed="${w.rel===k}" ${dis?'disabled':''}>${t}<small>${d}</small></button>`).join('')}</div>`;
+ if(s===1)body=`<h3 class="q">Siapa namanya?</h3>${w.err?`<p class="err" role="alert">${esc(w.err)}</p>`:''}<label class="lb" for="wName">Nama lengkap</label><input class="in" id="wName" value="${esc(w.name||'')}" autocomplete="off" placeholder="Contoh: Laras Kinanti"><p class="mut" style="margin-top:8px">Nama panggilan dan gelar bisa ditambah nanti.</p>`;
+ if(s===2)body=`<h3 class="q">Kapan ${esc((w.name||'').split(' ')[0])} lahir?</h3><div class="stack">${[['tahun','Saya tahu tahunnya'],['sekitar','Kira-kira (sekitar)'],['tidak','Tidak tahu']].map(([k,t])=>`<button class="choice" data-dm="${k}" aria-pressed="${w.dm===k}">${t}</button>`).join('')}${w.dm&&w.dm!=='tidak'?`<label class="lb" for="wYear" style="margin-top:8px">Tahun lahir</label><input class="in" id="wYear" inputmode="numeric" maxlength="4" value="${esc(w.year||'')}" placeholder="Contoh: 2024">`:''}</div>`;
+ if(s===3)body=`<h3 class="q">Apakah ${esc((w.name||'').split(' ')[0])} masih hidup?</h3><div class="stack"><button class="choice" data-al="1" aria-pressed="${w.al==='1'}">Ya, masih hidup<small>Datanya hanya terlihat oleh keluarga</small></button><button class="choice" data-al="0" aria-pressed="${w.al==='0'}">Sudah wafat</button></div>`;
+ if(s===4)body=`<h3 class="q">Sudah benar?</h3><div class="card"><dl class="facts" style="margin:0"><dt>Nama</dt><dd>${esc(w.name)}</dd><dt>Hubungan</dt><dd>${w.rel==='anak'?'Anak dari Andi':'Saudara Andi'}</dd><dt>Lahir</dt><dd>${w.dm==='tidak'?'Tidak diketahui':(w.dm==='sekitar'?'Sekitar ':'')+esc(w.year||'')}</dd><dt>Status</dt><dd>${w.al==='0'?'Sudah wafat':'Masih hidup'}</dd></dl></div>`;
+ const can=(s===0&&w.rel)||s===1||(s===2&&w.dm)||(s===3&&w.al)||s===4;
+ $('#wiz').innerHTML=`<p class="mut" style="margin:0">Langkah ${s+1} dari ${W5}</p><div class="prog"><i style="width:${(s+1)/W5*100}%"></i></div><div class="slide">${body}</div><div class="wbar">${s?'<button class="btn ghost" id="wBack">Kembali</button>':'<span></span>'}<button class="btn" id="wNext" ${can?'':'disabled style="opacity:.5"'}>${s===4?'Simpan':'Lanjut'}</button></div>`;
+ document.querySelectorAll('[data-rel]').forEach(b=>b.onclick=()=>{w.rel=b.dataset.rel;drawWiz()});
+ document.querySelectorAll('[data-dm]').forEach(b=>b.onclick=()=>{w.dm=b.dataset.dm;drawWiz();$('#wYear')?.focus()});
+ document.querySelectorAll('[data-al]').forEach(b=>b.onclick=()=>{w.al=b.dataset.al;drawWiz()});
+ $('#wName')?.addEventListener('input',e=>w.name=e.target.value);$('#wYear')?.addEventListener('input',e=>w.year=e.target.value.replace(/\D/g,''));
+ if($('#wBack'))$('#wBack').onclick=()=>{w.step--;w.err='';drawWiz()};
+ $('#wNext').onclick=()=>{if(s===1&&!(w.name||'').trim()){w.err='Nama belum diisi. Tulis nama yang biasa dipakai keluarga.';drawWiz();$('#wName').focus();return}
+  if(s===4)return save();w.err='';w.step++;drawWiz()}}
+function save(){const w=st.wz;const id='x'+Date.now();const yr=w.dm==='tidak'?null:Number(w.year)||null;
+ P[id]={n:w.name.trim(),g:'P',b:yr,d:w.al==='0'?(yr?yr+60:1):null,par:w.rel==='anak'?['andi','sari']:['bambang','endang'],pl:'Yogyakarta'};
+ if(w.rel==='anak'){const xs=Object.keys(pos).filter(k=>pos[k][1]===3).map(k=>pos[k][0]);pos[id]=[Math.max(...xs)+1.05,3]}
+ st.added.push(id);st.wz={step:0};toast(`${first(id)} ditambahkan${w.rel==='anak'?' ke pohon':' ke daftar'}.`,id);go(w.rel==='anak'?'pohon':'daftar');if(w.rel==='anak')setTimeout(()=>center(id),80)}
+function toast(msg,id){$('#toastBox').innerHTML=`<div class="toast" role="status"><span>${esc(msg)}</span><button id="tUndo">Urungkan</button><button id="tX" aria-label="Tutup pesan">Tutup</button></div>`;
+ $('#tX').onclick=()=>$('#toastBox').innerHTML='';$('#tUndo').onclick=()=>{delete P[id];delete pos[id];$('#toastBox').innerHTML='';render()}}
+
+/* ---------- link with family code ---------- */
+function qr(seed){let s=seed,o='';const r=()=>(s=s*16807%2147483647)/2147483647;const N=25;
+ const f=(x,y)=>`<rect x="${x}" y="${y}" width="7" height="7" fill="#111"/><rect x="${x+1}" y="${y+1}" width="5" height="5" fill="#fff"/><rect x="${x+2}" y="${y+2}" width="3" height="3" fill="#111"/>`;
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){if((x<8&&y<8)||(x>16&&y<8)||(x<8&&y>16))continue;if(r()>.52)o+=`<rect x="${x}" y="${y}" width="1" height="1" fill="#111"/>`}
+ return `<svg class="qr" viewBox="0 0 25 25" role="img" aria-label="Kode QR keluarga (contoh)">${o}${f(0,0)}${f(18,0)}${f(0,18)}</svg>`}
+function drawLink(){const f=st.flow;let h=`<div class="card"><h3>Kode keluarga Anda</h3><p class="mut">Bagikan ke keluarga lain agar pohon kalian bisa tersambung.</p>${qr(4242)}<div class="code">FAM-7K2Q-9XD</div><div class="two"><button class="btn ghost" id="cp">${svg('copy')}<span>Salin</span></button><button class="btn" id="wa">${svg('send')}WhatsApp</button></div></div>`;
+ if(f==='idle')h+=`<div class="card"><h3>Punya kode dari keluarga lain?</h3><label class="lb" for="code">Kode keluarga</label><input class="in" id="code" placeholder="FAM-XXXX-XXX" value="${esc(st.code)}" autocomplete="off" style="text-transform:uppercase"><p class="mut" style="margin:8px 0 12px">Contoh dari keluarga Sari: FAM-W4LD-22R</p><div class="stack"><button class="btn" id="find">Cari keluarga</button><button class="btn ghost" id="ex">Pakai kode contoh</button></div></div>`;
+ if(f==='found')h+=`<div class="card slide"><h3>Keluarga Wulandari</h3><p class="mut">24 orang · dikelola oleh Sari Wulandari</p><p style="margin:0 0 6px;font-weight:700">Siapa orang yang sama di kedua pohon?</p><div class="match"><span class="av">SW</span><span style="flex:1"><b>Sari Wulandari</b><br><small class="mut">Istri Anda ⇄ anak di pohon mereka</small></span><span class="score">96%</span></div><p class="mut">Cocok karena nama, tahun lahir 1993 dan kota Semarang sama.</p><div class="stack"><button class="btn link" id="req">Kirim permintaan sambung</button><button class="btn ghost" id="cancel">Batal</button></div></div>`;
+ if(f==='sent')h+=`<div class="card slide"><h3>Menunggu persetujuan</h3><p class="mut">Permintaan terkirim ke pengelola Keluarga Wulandari. Pohon tersambung setelah mereka menekan Setujui.</p><div class="linkline"></div><div class="stack" style="margin-top:14px"><button class="btn link" id="approve">Lihat dari sisi mereka: Setujui</button><button class="btn ghost" id="cancel">Batalkan permintaan</button></div></div>`;
+ if(f==='linked')h+=`<div class="card slide"><h3>${svg('check')} Tersambung dengan Keluarga Wulandari</h3><p class="mut">Orang tua dan adik Sari kini tampil di pohon Anda dengan garis biru. Data mereka tetap milik keluarga Wulandari dan tidak saling timpa.</p><div class="stack"><button class="btn" id="see">Lihat di pohon</button><button class="btn ghost" id="unlink">Putuskan sambungan</button></div></div>`;
+ $('#link').innerHTML=h;
+ $('#cp').onclick=e=>{const b=e.currentTarget;navigator.clipboard?.writeText('FAM-7K2Q-9XD').catch(()=>{});b.innerHTML=svg('check')+'<span>Tersalin</span>'};
+ $('#wa').onclick=e=>{e.currentTarget.textContent='Contoh: membuka WhatsApp'};
+ const on=(i,fn)=>{if($(i))$(i).onclick=fn};
+ on('#ex',()=>{st.code='FAM-W4LD-22R';drawLink()});
+ if($('#code'))$('#code').oninput=e=>st.code=e.target.value;
+ on('#find',()=>{if(!/^FAM-W4LD-22R$/i.test(st.code.trim())){$('#code').insertAdjacentHTML('beforebegin','<p class="err" role="alert">Kode tidak ditemukan. Periksa lagi hurufnya, atau pakai kode contoh.</p>');return}st.flow='found';drawLink()});
+ on('#req',()=>{st.flow='sent';drawLink()});on('#cancel',()=>{st.flow='idle';drawLink()});
+ on('#approve',()=>{st.flow='linked';st.linked=true;P.sari.par=['joko','wati'];drawTree(true);drawLink();fillPick()});
+ on('#see',()=>{go('pohon');setTimeout(()=>{center('sari',.95)},60)});
+ on('#unlink',()=>{st.flow='idle';st.linked=false;delete P.sari.par;fillPick();drawLink()})}
+
+/* ---------- relationship screen ---------- */
+function fillPick(){const o=ids().map(id=>`<option value="${id}">${esc(disp(id))}</option>`).join('');for(const s of ['#ra','#rb']){const v=$(s).value;$(s).innerHTML=o;if(v&&vis(v))$(s).value=v}if(!$('#ra').value||$('#ra').value===$('#rb').value){$('#ra').value='andi';$('#rb').value='rina'}}
+function drawRel(){const a=$('#ra').value,b=$('#rb').value;const r=relate(a,b);
+ if(!r){$('#rel').innerHTML=`<div class="result"><div class="big">Belum ditemukan hubungan</div><p class="mut" style="margin:8px 0 12px">Mungkin keluarganya ada di pohon lain yang belum tersambung.</p><button class="btn link" data-go="sambung">Sambungkan pohon</button></div>`;return}
+ const who=P[a].me?'Anda':first(a);
+ $('#rel').innerHTML=`<div class="result" aria-live="polite"><div class="big">${esc(first(b))} adalah ${esc(r.t)} ${esc(who)}</div><ol class="chain">${r.path.map((id,i)=>`<li style="animation-delay:${i*120}ms"><span class="av">${esc(ini(id))}</span><span><b>${esc(P[id].me?'Anda':first(id))}</b>${i?`<br><small>${esc(stepWord(r.path[i-1],id))}</small>`:''}</span></li>`).join('')}</ol></div>`}
+$('#ra').onchange=drawRel;$('#rb').onchange=drawRel;
+
+function render(){if(st.tab==='pohon')drawTree();if(st.tab==='daftar')drawList();if(st.tab==='tambah')drawWiz();if(st.tab==='sambung')drawLink();if(st.tab==='hubungan'){fillPick();drawRel()}}
+fillPick();go('pohon');
+requestAnimationFrame(()=>center('andi',.95));
+new ResizeObserver(()=>{if(st.tab==='pohon')center('andi')}).observe($('#canvas'));
+}
+</script>
+</body>
+</html>
