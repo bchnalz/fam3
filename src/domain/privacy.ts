@@ -1,0 +1,60 @@
+import type { PersonNode } from "./types";
+
+/**
+ * The single privacy filter. Every person record that leaves the server
+ * (pages, linked trees, GEDCOM export) passes through `redactPerson`.
+ *
+ * Rules:
+ * - Members of the person's own tree see everything.
+ * - Families with an approved link see living people's name, photo and birth
+ *   year only; personal details (places, notes) stay inside the family.
+ * - Anyone else sees living people as an anonymous "Orang hidup" placeholder.
+ * - Deceased people are visible to linked families and the public, minus notes.
+ */
+
+export type Access = "member" | "linked" | "public";
+
+export type VisiblePerson = PersonNode & { redacted?: boolean };
+
+/** People with no death record who were born less than this many years ago count as living. */
+export const LIVING_YEARS = 110;
+
+export function isLiving(p: Pick<PersonNode, "isDeceased" | "birthYear">, currentYear: number): boolean {
+  if (p.isDeceased) return false;
+  if (p.birthYear != null && currentYear - p.birthYear >= LIVING_YEARS) return false;
+  return true;
+}
+
+export function redactPerson(p: PersonNode, access: Access, currentYear: number): VisiblePerson {
+  if (access === "member") return p;
+  const living = isLiving(p, currentYear);
+
+  if (!living) {
+    return { ...p, notes: null, claimedByUserId: null };
+  }
+
+  if (access === "linked") {
+    return {
+      id: p.id,
+      treeId: p.treeId,
+      givenName: p.givenName,
+      surname: p.surname,
+      title: p.title,
+      sex: p.sex,
+      birthYear: p.birthYear,
+      birthQualifier: p.birthQualifier,
+      isDeceased: false,
+      photoUrl: p.photoUrl,
+      redacted: true,
+    };
+  }
+
+  return { id: p.id, treeId: p.treeId, givenName: "Orang hidup", sex: "U", isDeceased: false, redacted: true };
+}
+
+/** Decide the access level a viewer has to a record in `personTreeId`. */
+export function accessFor(personTreeId: string, memberTreeIds: ReadonlySet<string>, linkedTreeIds: ReadonlySet<string>): Access {
+  if (memberTreeIds.has(personTreeId)) return "member";
+  if (linkedTreeIds.has(personTreeId)) return "linked";
+  return "public";
+}
