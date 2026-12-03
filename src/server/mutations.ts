@@ -1,10 +1,12 @@
 import "server-only";
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
 import { generateFamilyCode, normalizeFamilyCode } from "@/domain/family-code";
-import { suggestMatches } from "@/domain/matching";
-import { redactPerson, type VisiblePerson } from "@/domain/privacy";
+import { linkProblem } from "@/domain/link-check";
+import { matchScore, suggestMatches } from "@/domain/matching";
+import { candidateView, type VisiblePerson } from "@/domain/privacy";
+import type { FamilyGraph } from "@/domain/types";
 import { getDb } from "@/lib/db";
-import { changeLog, parentChild, personLinks, persons, treeMembers, trees, unions } from "@/lib/db/schema";
+import { changeLog, parentChild, personLinks, persons, rateEvents, treeMembers, trees, unions } from "@/lib/db/schema";
 import { getMembership, toNode } from "./family";
 import type { PersonInput, Relation } from "./validation";
 
@@ -22,6 +24,73 @@ async function requireEditor(userId: string) {
 
 async function log(tx: Tx, treeId: string, actor: string, action: string, entity: string, entityId: string, before: unknown, after: unknown) {
   await tx.insert(changeLog).values({ treeId, actorUserId: actor, action, entity, entityId, before: before ?? null, after: after ?? null });
+}
+
+type Db = Awaited<ReturnType<typeof getDb>>;
+
+/** Count an event for `key` and refuse once `max` happened within `windowMs`. */
+async function limit(db: Db | Tx, key: string, max: number, windowMs: number, message: string) {
+  const since = new Date(Date.now() - windowMs);
+  const [row] = await db
+    .select({ n: count() })
+    .from(rateEvents)
+    .where(and(eq(rateEvents.key, key), gt(rateEvents.at, since)));
+  if ((row?.n ?? 0) >= max) throw new UserFacingError(message);
+}
+
+async function hit(db: Db | Tx, key: string) {
+  await db.insert(rateEvents).values({ key });
+}
+
+const HOUR = 60 * 60 * 1000;
+const TOO_MANY_CODES = "Terlalu banyak percobaan kode. Demi keamanan, coba lagi 1 jam lagi.";
+
+function isUniqueViolation(e: unknown) {
+  const err = e as { code?: string; cause?: { code?: string } };
+  return err?.code === "23505" || err?.cause?.code === "23505";
+}
+
+/** Run `fn` with fresh Family Codes until one is not taken (collisions are rare but possible). */
+async function withFreshCode<T>(fn: (code: string) => Promise<T>): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await fn(generateFamilyCode());
+    } catch (e) {
+      if (i >= 4 || !isUniqueViolation(e)) throw e;
+    }
+  }
+}
+
+/**
+ * Both trees, plus every live link between them, as one graph, so a new link
+ * can be checked before it exists. `skipLinkId` leaves out the link being decided.
+ */
+async function pairGraph(db: Db | Tx, treeA: string, treeB: string, skipLinkId?: string): Promise<FamilyGraph> {
+  const ids = [treeA, treeB];
+  const [ps, pcs, us, ls] = await Promise.all([
+    db.select().from(persons).where(and(inArray(persons.treeId, ids), isNull(persons.deletedAt))),
+    db.select().from(parentChild).where(inArray(parentChild.treeId, ids)),
+    db.select().from(unions).where(inArray(unions.treeId, ids)),
+    db
+      .select()
+      .from(personLinks)
+      .where(
+        and(
+          inArray(personLinks.status, ["pending", "approved"]),
+          or(
+            and(eq(personLinks.fromTreeId, treeA), eq(personLinks.toTreeId, treeB)),
+            and(eq(personLinks.fromTreeId, treeB), eq(personLinks.toTreeId, treeA)),
+          ),
+          skipLinkId ? ne(personLinks.id, skipLinkId) : undefined,
+        ),
+      ),
+  ]);
+  return {
+    persons: new Map(ps.map((r) => [r.id, toNode(r)])),
+    parentLinks: pcs.map((r) => ({ childId: r.childId, parentId: r.parentId, kind: r.kind })),
+    unions: us.map((u) => ({ id: u.id, partnerA: u.partnerA, partnerB: u.partnerB, status: u.status })),
+    sameAs: ls.map((l) => ({ a: l.fromPersonId, b: l.toPersonId })),
+  };
 }
 
 function personValues(input: PersonInput) {
@@ -44,11 +113,11 @@ function personValues(input: PersonInput) {
 export async function createTreeWithSelf(userId: string, self: PersonInput) {
   if (await getMembership(userId)) throw new UserFacingError("Anda sudah punya pohon keluarga.");
   const db = await getDb();
-  return db.transaction(async (tx) => {
+  return withFreshCode((code) => db.transaction(async (tx) => {
     const surname = self.surname?.trim();
     const [tree] = await tx
       .insert(trees)
-      .values({ name: surname ? `Keluarga ${surname}` : `Keluarga ${self.givenName.trim()}`, ownerId: userId, code: generateFamilyCode() })
+      .values({ name: surname ? `Keluarga ${surname}` : `Keluarga ${self.givenName.trim()}`, ownerId: userId, code })
       .returning();
     if (!tree) throw new Error("tree insert failed");
     const [me] = await tx
@@ -59,7 +128,7 @@ export async function createTreeWithSelf(userId: string, self: PersonInput) {
     await tx.insert(treeMembers).values({ treeId: tree.id, userId, role: "owner", selfPersonId: me.id });
     await log(tx, tree.id, userId, "create", "tree", tree.id, null, { name: tree.name });
     return tree.id;
-  });
+  }));
 }
 
 /**
@@ -139,11 +208,34 @@ export async function setPhoto(userId: string, personId: string, photoUrl: strin
   if (!updated.length) throw new UserFacingError("Orang ini tidak ada di pohon Anda.");
 }
 
+/** Throws unless the viewer may edit this person (checked before any upload). */
+export async function assertCanEditPerson(userId: string, personId: string) {
+  const m = await requireEditor(userId);
+  const db = await getDb();
+  const [p] = await db
+    .select({ id: persons.id })
+    .from(persons)
+    .where(and(eq(persons.id, personId), eq(persons.treeId, m.treeId), isNull(persons.deletedAt)));
+  if (!p) throw new UserFacingError("Orang ini tidak ada di pohon Anda.");
+}
+
 /** Soft delete, so "Urungkan" can bring the person back with all their relations. */
 export async function removePerson(userId: string, personId: string) {
   const m = await requireEditor(userId);
   if (m.selfPersonId === personId) throw new UserFacingError("Profil Anda sendiri tidak bisa dihapus.");
   const db = await getDb();
+  const live = await db
+    .select({ id: personLinks.id })
+    .from(personLinks)
+    .where(
+      and(
+        inArray(personLinks.status, ["pending", "approved"]),
+        or(eq(personLinks.fromPersonId, personId), eq(personLinks.toPersonId, personId)),
+      ),
+    );
+  if (live.length) {
+    throw new UserFacingError("Orang ini menjadi penyambung dengan keluarga lain. Putuskan sambungannya dulu di menu Sambung, lalu hapus.");
+  }
   await db.transaction(async (tx) => {
     const res = await tx
       .update(persons)
@@ -168,11 +260,22 @@ export async function restorePerson(userId: string, personId: string) {
 export async function lookupFamilyCode(userId: string, rawCode: string) {
   const m = await getMembership(userId);
   if (!m) throw new UserFacingError("Buat pohon keluarga Anda dulu.");
-  const code = normalizeFamilyCode(rawCode);
-  if (!code) throw new UserFacingError("Kode tidak valid. Periksa lagi hurufnya, contoh: FAM-7K2Q-9XD.");
   const db = await getDb();
+  // Guessing codes must be slow: a few wrong tries per hour, and a cap on lookups overall.
+  const missKey = `code-miss:${userId}`;
+  await limit(db, missKey, 8, HOUR, TOO_MANY_CODES);
+  await limit(db, `code-lookup:${userId}`, 40, HOUR, TOO_MANY_CODES);
+  await hit(db, `code-lookup:${userId}`);
+  const code = normalizeFamilyCode(rawCode);
+  if (!code) {
+    await hit(db, missKey);
+    throw new UserFacingError("Kode tidak valid. Periksa lagi hurufnya, contoh: FAM-7K2Q-9XD.");
+  }
   const [tree] = await db.select().from(trees).where(eq(trees.code, code));
-  if (!tree) throw new UserFacingError("Kode tidak ditemukan. Mungkin kodenya sudah diganti oleh pemiliknya.");
+  if (!tree) {
+    await hit(db, missKey);
+    throw new UserFacingError("Kode tidak ditemukan. Mungkin kodenya sudah diganti oleh pemiliknya.");
+  }
   if (tree.id === m.treeId) throw new UserFacingError("Ini kode keluarga Anda sendiri.");
 
   const [mine, theirs] = await Promise.all([
@@ -181,53 +284,60 @@ export async function lookupFamilyCode(userId: string, rawCode: string) {
   ]);
   const year = new Date().getFullYear();
   const theirNodes = theirs.map(toNode);
+  // Before the other family approves, a code only shows people the requester
+  // already knows (strong name matches) and people who have passed away.
   const matches = suggestMatches(mine.map(toNode), theirNodes, 60, 5).map((s) => ({
     mine: s.mine,
-    theirs: redactPerson(s.theirs, "linked", year),
+    theirs: candidateView(s.theirs, year),
     score: s.score,
-    reasons: s.reasons,
+    reasons: s.reasons.filter((r) => !r.startsWith("lahir di")),
   }));
-  return {
-    treeId: tree.id,
-    name: tree.name,
-    count: theirs.length,
-    matches,
-    theirPeople: theirNodes.map((p) => redactPerson(p, "linked", year)) as VisiblePerson[],
-  };
+  const shown = new Set(matches.map((m) => m.theirs.id));
+  const theirPeople: VisiblePerson[] = theirNodes
+    .filter((p) => shown.has(p.id) || candidateView(p, year).isDeceased)
+    .map((p) => candidateView(p, year));
+  return { treeId: tree.id, name: tree.name, count: theirs.length, matches, theirPeople };
 }
 
-export async function requestLink(userId: string, myPersonId: string, rawCode: string, theirPersonId: string, score: number | null) {
+/** `_claimedScore` comes from the browser and is ignored: the server scores the pair itself. */
+export async function requestLink(userId: string, myPersonId: string, rawCode: string, theirPersonId: string, _claimedScore?: number | null) {
   const m = await requireEditor(userId);
   const code = normalizeFamilyCode(rawCode);
   if (!code) throw new UserFacingError("Kode tidak valid.");
   const db = await getDb();
   const [tree] = await db.select().from(trees).where(eq(trees.code, code));
   if (!tree || tree.id === m.treeId) throw new UserFacingError("Kode tidak ditemukan.");
-  const [mine] = await db.select().from(persons).where(and(eq(persons.id, myPersonId), eq(persons.treeId, m.treeId)));
-  const [theirs] = await db.select().from(persons).where(and(eq(persons.id, theirPersonId), eq(persons.treeId, tree.id)));
+  const [mine] = await db.select().from(persons).where(and(eq(persons.id, myPersonId), eq(persons.treeId, m.treeId), isNull(persons.deletedAt)));
+  const [theirs] = await db.select().from(persons).where(and(eq(persons.id, theirPersonId), eq(persons.treeId, tree.id), isNull(persons.deletedAt)));
   if (!mine || !theirs) throw new UserFacingError("Orang yang dipilih tidak ditemukan.");
 
-  const existing = await db
-    .select({ id: personLinks.id })
+  // No flooding another family with requests.
+  await limit(db, `link-request:${m.treeId}`, 10, 24 * HOUR, "Sudah terlalu banyak permintaan hari ini. Coba lagi besok.");
+  const [pending] = await db
+    .select({ n: count() })
     .from(personLinks)
-    .where(
-      and(
-        inArray(personLinks.status, ["pending", "approved"]),
-        or(
-          and(eq(personLinks.fromPersonId, myPersonId), eq(personLinks.toPersonId, theirPersonId)),
-          and(eq(personLinks.fromPersonId, theirPersonId), eq(personLinks.toPersonId, myPersonId)),
-        ),
-      ),
-    );
-  if (existing.length) throw new UserFacingError("Permintaan untuk orang ini sudah ada.");
+    .where(and(eq(personLinks.fromTreeId, m.treeId), eq(personLinks.toTreeId, tree.id), eq(personLinks.status, "pending")));
+  if ((pending?.n ?? 0) >= 3) {
+    throw new UserFacingError("Masih ada permintaan yang belum dijawab keluarga ini. Tunggu mereka menjawab dulu.");
+  }
 
-  await db.transaction(async (tx) => {
-    const [link] = await tx
-      .insert(personLinks)
-      .values({ fromTreeId: m.treeId, fromPersonId: myPersonId, toTreeId: tree.id, toPersonId: theirPersonId, score, requestedBy: userId })
-      .returning();
-    await log(tx, m.treeId, userId, "request", "person_link", link?.id ?? "", null, { toTreeId: tree.id, theirPersonId });
-  });
+  const problem = linkProblem(await pairGraph(db, m.treeId, tree.id), myPersonId, theirPersonId);
+  if (problem) throw new UserFacingError(problem);
+  const score = matchScore(toNode(mine), toNode(theirs)).score;
+
+  try {
+    await db.transaction(async (tx) => {
+      const [link] = await tx
+        .insert(personLinks)
+        .values({ fromTreeId: m.treeId, fromPersonId: myPersonId, toTreeId: tree.id, toPersonId: theirPersonId, score, requestedBy: userId })
+        .returning();
+      await hit(tx, `link-request:${m.treeId}`);
+      await log(tx, m.treeId, userId, "request", "person_link", link?.id ?? "", null, { toTreeId: tree.id, theirPersonId, score });
+    });
+  } catch (e) {
+    if (isUniqueViolation(e)) throw new UserFacingError("Orang ini sudah punya permintaan sambung ke keluarga tersebut.");
+    throw e;
+  }
 }
 
 /** Only an owner or editor of the receiving tree can approve or reject. */
@@ -235,6 +345,16 @@ export async function decideLink(userId: string, linkId: string, approve: boolea
   const m = await requireEditor(userId);
   const db = await getDb();
   await db.transaction(async (tx) => {
+    if (approve) {
+      // Trees may have changed since the request: check the link again before it takes effect.
+      const [l] = await tx
+        .select()
+        .from(personLinks)
+        .where(and(eq(personLinks.id, linkId), eq(personLinks.toTreeId, m.treeId), eq(personLinks.status, "pending")));
+      if (!l) throw new UserFacingError("Permintaan ini sudah tidak berlaku.");
+      const problem = linkProblem(await pairGraph(tx, l.fromTreeId, l.toTreeId, l.id), l.fromPersonId, l.toPersonId);
+      if (problem) throw new UserFacingError(`Belum bisa disetujui. ${problem}`);
+    }
     const res = await tx
       .update(personLinks)
       .set({ status: approve ? "approved" : "rejected", decidedBy: userId, decidedAt: new Date() })
@@ -271,7 +391,11 @@ export async function rotateFamilyCode(userId: string) {
   const m = await requireEditor(userId);
   if (m.role !== "owner") throw new UserFacingError("Hanya pemilik pohon yang bisa mengganti kode.");
   const db = await getDb();
-  const code = generateFamilyCode();
-  await db.update(trees).set({ code, updatedAt: new Date() }).where(eq(trees.id, m.treeId));
-  return code;
+  return withFreshCode(async (code) => {
+    await db.transaction(async (tx) => {
+      await tx.update(trees).set({ code, updatedAt: new Date() }).where(eq(trees.id, m.treeId));
+      await log(tx, m.treeId, userId, "rotate", "tree", m.treeId, null, null);
+    });
+    return code;
+  });
 }

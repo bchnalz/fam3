@@ -52,6 +52,27 @@ export function redactPerson(p: PersonNode, access: Access, currentYear: number)
   return { id: p.id, treeId: p.treeId, givenName: "Orang hidup", sex: "U", isDeceased: false, redacted: true };
 }
 
+/**
+ * How a person in another family's tree is shown to someone who only typed
+ * their Family Code (no approved link yet): just enough to recognise them.
+ * Deceased people are public anyway; living people show name and birth year only.
+ */
+export function candidateView(p: PersonNode, currentYear: number): VisiblePerson {
+  if (!isLiving(p, currentYear)) return redactPerson(p, "public", currentYear);
+  return {
+    id: p.id,
+    treeId: p.treeId,
+    title: p.title,
+    givenName: p.givenName,
+    surname: p.surname,
+    sex: p.sex,
+    birthYear: p.birthYear,
+    birthQualifier: p.birthQualifier,
+    isDeceased: false,
+    redacted: true,
+  };
+}
+
 /** Decide the access level a viewer has to a record in `personTreeId`. */
 export function accessFor(personTreeId: string, memberTreeIds: ReadonlySet<string>, linkedTreeIds: ReadonlySet<string>): Access {
   if (memberTreeIds.has(personTreeId)) return "member";

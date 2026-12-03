@@ -55,15 +55,27 @@ const photo = z
   .regex(/^data:image\/(jpeg|webp);base64,/, "Format foto tidak didukung.")
   .max(400_000, "Foto terlalu besar.");
 
+/** Real JPEG or WebP bytes, whatever the data URL claims. */
+function imageType(bytes: Buffer): "jpeg" | "webp" | null {
+  if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpeg";
+  if (bytes.length > 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") return "webp";
+  return null;
+}
+
 export async function setPhotoAction(id: unknown, dataUrl: unknown) {
   return run(async (u) => {
     const personId = uuid.parse(id);
     const url = photo.parse(dataUrl);
-    let stored = url;
+    // Permission first: nobody can make us store files for people outside their tree.
+    await M.assertCanEditPerson(u, personId);
+    const bytes = Buffer.from(url.split(",")[1] ?? "", "base64");
+    const type = imageType(bytes);
+    if (!type) throw new M.UserFacingError("File ini bukan foto JPEG atau WebP.");
+    let stored = `data:image/${type};base64,${bytes.toString("base64")}`;
     if (process.env.BLOB_READ_WRITE_TOKEN) {
       const { put } = await import("@vercel/blob");
-      const bytes = Buffer.from(url.split(",")[1] ?? "", "base64");
-      const blob = await put(`photos/${personId}.webp`, bytes, { access: "public", contentType: "image/webp", addRandomSuffix: true });
+      const ext = type === "jpeg" ? "jpg" : "webp";
+      const blob = await put(`photos/${personId}.${ext}`, bytes, { access: "public", contentType: `image/${type}`, addRandomSuffix: true });
       stored = blob.url;
     }
     await M.setPhoto(u, personId, stored);
@@ -74,10 +86,8 @@ export async function lookupCodeAction(code: unknown) {
   return run((u) => M.lookupFamilyCode(u, z.string().max(40).parse(code)));
 }
 
-export async function requestLinkAction(myPersonId: unknown, code: unknown, theirPersonId: unknown, score: unknown) {
-  return run((u) =>
-    M.requestLink(u, uuid.parse(myPersonId), z.string().max(40).parse(code), uuid.parse(theirPersonId), z.number().int().min(0).max(100).nullable().parse(score)),
-  );
+export async function requestLinkAction(myPersonId: unknown, code: unknown, theirPersonId: unknown) {
+  return run((u) => M.requestLink(u, uuid.parse(myPersonId), z.string().max(40).parse(code), uuid.parse(theirPersonId)));
 }
 
 export async function decideLinkAction(linkId: unknown, approve: unknown) {

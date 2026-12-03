@@ -41,6 +41,15 @@ export function LinkView() {
                   <b>{r.fromTreeName}</b> bilang orang ini sama dengan orang di pohon Anda:
                 </p>
                 <PairRow a={r.toPerson} b={r.fromPerson} score={r.score} />
+                <p className="mut" style={{ margin: "8px 0" }}>
+                  Jika disetujui, {r.fromTreeName} bisa melihat nama, foto, dan tahun lahir keluarga Anda. Alamat, tempat lahir, dan
+                  catatan tetap tersembunyi. Mereka tidak bisa mengubah pohon Anda, dan sambungan bisa diputus kapan saja.
+                </p>
+                {(r.score ?? 0) < 60 && (
+                  <p className="err" style={{ margin: "0 0 8px" }}>
+                    Data kedua orang ini kurang cocok. Setujui hanya jika Anda yakin mengenal keluarga ini.
+                  </p>
+                )}
                 <div className="row2">
                   <button type="button" className="btn link" onClick={async () => { const x = await decideLinkAction(r.id, true); if (!x.ok) setError(x.error); }}>
                     Setujui
@@ -190,7 +199,7 @@ function EnterCode({ onError }: { onError: (e: string | null) => void }) {
     const chosen = pick ?? (manualMine && manualTheirs ? { mine: manualMine, theirs: manualTheirs, score: null } : null);
     if (!chosen) return onError("Pilih dulu orang yang sama di kedua pohon.");
     setBusy(true);
-    const r = await requestLinkAction(chosen.mine, code, chosen.theirs, chosen.score);
+    const r = await requestLinkAction(chosen.mine, code, chosen.theirs);
     setBusy(false);
     if (!r.ok) return onError(r.error);
     onError(null);
@@ -254,6 +263,10 @@ function EnterCode({ onError }: { onError: (e: string | null) => void }) {
               </div>
             </div>
           </details>
+          <p className="mut" style={{ margin: "0 0 12px" }}>
+            Orang yang masih hidup baru terlihat setelah keluarga itu setuju. Tidak menemukan orangnya? Minta mereka memasukkan
+            Kode Keluarga Anda, karena mereka lebih mengenal pohonnya sendiri.
+          </p>
           <button type="button" className="btn link" onClick={send} disabled={busy}>Kirim permintaan sambung</button>
         </motion.div>
       )}

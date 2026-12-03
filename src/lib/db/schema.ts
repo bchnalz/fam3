@@ -133,6 +133,13 @@ export const personLinks = pgTable(
     index("person_links_to_tree_idx").on(t.toTreeId, t.status),
     index("person_links_from_tree_idx").on(t.fromTreeId, t.status),
     check("person_links_distinct_trees", sql`${t.fromTreeId} <> ${t.toTreeId}`),
+    // A person can be in at most one live link per direction; stops double requests racing in.
+    uniqueIndex("person_links_live_from_idx")
+      .on(t.fromPersonId, t.toTreeId)
+      .where(sql`${t.status} in ('pending', 'approved')`),
+    uniqueIndex("person_links_live_to_idx")
+      .on(t.toPersonId, t.fromTreeId)
+      .where(sql`${t.status} in ('pending', 'approved')`),
   ],
 );
 
@@ -151,6 +158,17 @@ export const changeLog = pgTable(
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("change_log_tree_idx").on(t.treeId, t.at)],
+);
+
+/** Sliding-window counters for abuse limits (code guessing, request spam). */
+export const rateEvents = pgTable(
+  "rate_events",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    key: text("key").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("rate_events_key_idx").on(t.key, t.at)],
 );
 
 export type TreeRow = typeof trees.$inferSelect;
