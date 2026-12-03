@@ -60,12 +60,12 @@ button{cursor:pointer}
 .nav .ic{display:grid;place-items:center;width:52px;height:30px;border-radius:15px;transition:background .2s}
 .nav .add .ic{background:var(--teak);color:var(--teakInk)}
 /* tree */
-#s-pohon{padding:0;overflow:hidden}
+#s-pohon{padding:0;overflow:clip}
 .canvas{position:absolute;inset:0;touch-action:none;cursor:grab;background:radial-gradient(circle at 1px 1px,var(--line) 1px,transparent 0) 0 0/22px 22px}
 .world{position:absolute;left:0;top:0;transform-origin:0 0;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
 .world.drag{transition:none}
 .world>svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
-.pc{position:absolute;width:204px;border-radius:20px;background:var(--card);border:1.5px solid var(--line);display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:10px;padding:8px;text-align:left;line-height:1.2;box-shadow:0 2px 0 var(--line);animation:pop .4s backwards;transition:box-shadow .25s,border-color .25s,transform .25s}
+.pc{position:absolute;transition:top .28s cubic-bezier(.2,.8,.2,1),box-shadow .25s,border-color .25s,transform .25s;width:204px;border-radius:20px;background:var(--card);border:1.5px solid var(--line);display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:10px;padding:8px;text-align:left;line-height:1.2;box-shadow:0 2px 0 var(--line);animation:pop .4s backwards;transition:box-shadow .25s,border-color .25s,transform .25s}
 .pc b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:17px;line-height:1.2;overflow:hidden}
 .pc .more{grid-column:1/-1;display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s cubic-bezier(.2,.8,.2,1)}
 .pc .more>span{overflow:hidden;font-size:15px}
@@ -87,7 +87,7 @@ button{cursor:pointer}
 .hint{position:absolute;left:12px;right:12px;top:12px;display:flex;gap:10px;align-items:center;background:var(--linkSoft);border:1px solid var(--link);border-radius:16px;padding:10px 12px;font-size:.8em}
 .hint button{flex:none}
 .hint span{flex:1}
-.edge{fill:none;stroke:var(--muted);stroke-width:2}
+.edge{fill:none;stroke:var(--muted);stroke-width:2;transition:d .28s cubic-bezier(.2,.8,.2,1)}
 .edge.lk{stroke:var(--link);stroke-dasharray:6 5}
 .edge.new{stroke-dasharray:600;animation:draw 1s ease-out}
 @keyframes draw{from{stroke-dashoffset:600}}
@@ -230,7 +230,7 @@ check:'<path d="M5 12l5 5 9-10"/>'};
 const svg=(k,w)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w||2.2}" stroke-linecap="round" stroke-linejoin="round">${ic[k]}</svg>`;
 const tabs=[['pohon','Pohon','Pohon keluarga'],['daftar','Daftar','Daftar keluarga'],['tambah','Tambah','Tambah anggota'],['sambung','Sambung','Sambungkan pohon'],['hubungan','Hubungan','Cek hubungan']];
 const notes={
-pohon:['Foto jadi bagian utama kartu, nama di sampingnya. Ketuk kartu: kartu meregang ke bawah berisi tahun lahir dan kota domisili. Ketuk kartu lain: yang tadi menutup. Ketuk lagi kartu yang terbuka: info lengkap muncul.','Pohon berpusat pada Anda (kartu kuning). Geser dengan jari, atau pakai tombol Kecil, Ke saya dan Besar, jadi tidak ada gerakan yang wajib presisi.','Orang yang sudah wafat diberi awalan Alm./Almh. dan foto abu-abu, sesuai kebiasaan di Indonesia.','Garis putus-putus biru muncul setelah pohon keluarga lain tersambung. Coba alurnya lewat tombol Sambungkan.'],
+pohon:['Foto jadi bagian utama kartu, nama di sampingnya. Ketuk kartu: kartu meregang ke bawah berisi tahun lahir dan kota domisili. Ketuk kartu lain: yang tadi menutup. Ketuk lagi kartu yang terbuka: info lengkap muncul.','Saat kartu meregang, baris di bawahnya ikut turun sehingga tidak ada yang tertutup.','Perbesar dan perkecil dengan cubit dua jari (pinch), atau pakai tombol Kecil, Ke saya dan Besar bagi yang belum terbiasa.','Orang yang sudah wafat diberi awalan Alm./Almh. dan foto abu-abu, sesuai kebiasaan di Indonesia.','Garis putus-putus biru muncul setelah pohon keluarga lain tersambung. Coba alurnya lewat tombol Sambungkan.'],
 daftar:['Banyak orang tua lebih nyaman membaca daftar daripada menggeser kanvas, jadi setiap pohon juga punya tampilan Daftar.','Kelompok disusun dari sudut pandang Anda: orang tua, saudara, pasangan, anak, keluarga besar.','Label pencarian selalu terlihat di atas kolom, bukan hilang saat mengetik.'],
 tambah:['Satu pertanyaan per layar, tombol besar, dan tombol Kembali yang selalu terlihat.','Tanggal boleh diisi "hanya tahun", "sekitar" atau "tidak tahu", karena tanggal lahir kakek-nenek sering tidak tercatat.','Setelah disimpan, muncul pesan dengan tombol Urungkan yang tidak hilang sendiri.'],
 sambung:['Seperti kode teman di game: setiap pohon punya Kode Keluarga yang bisa dibagikan lewat WhatsApp atau QR.','Keluarga lain memasukkan kode, memilih orang yang sama, lalu pemilik pohon menyetujui. Data tidak disalin dan tidak saling timpa.','Sambungan bisa diputus kapan saja. Orang yang masih hidup tetap privat untuk orang di luar keluarga.'],
@@ -320,33 +320,40 @@ function go(k){st.tab=k;document.querySelectorAll('.screen').forEach(s=>s.classL
  $('#why').innerHTML=`<h2>Kenapa begini</h2><ul>${notes[k].map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`;
  $('#back').hidden=k==='pohon';closeSheet();render()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go);const p=e.target.closest('[data-p]');if(moved)return;
- if(p&&p.classList.contains('pc')){const id=p.dataset.p;if(st.sel===id){openSheet(id);return}st.sel=id;document.querySelectorAll('.pc').forEach(c=>c.setAttribute('aria-expanded',c.dataset.p===id));return}
+ if(p&&p.classList.contains('pc')){const id=p.dataset.p;if(st.sel===id){openSheet(id);return}select(id);return}
  if(p){openSheet(p.dataset.p);return}
- if(e.target.closest('#canvas')&&st.sel){st.sel=null;document.querySelectorAll('.pc').forEach(c=>c.setAttribute('aria-expanded',false))}});
+ if(e.target.closest('#canvas')&&st.sel)select(null)});
 $('#back').onclick=()=>go('pohon');
 $('#aa').onclick=()=>{st.fs=st.fs>=24?18:st.fs+3;$('#app').style.setProperty('--fs',st.fs+'px');$('#aaV').textContent=st.fs};
 
 /* ---------- tree ---------- */
 const U=228,GY=180,CW=204,CH=90;let view={x:0,y:0,k:.8},moved=false;
-const cx=id=>pos[id][0]*U+CW/2,cy=id=>pos[id][1]*GY;
-function drawTree(fresh){const W=$('#world');const people=ids().filter(i=>pos[i]);
+const cx=id=>pos[id][0]*U+CW/2,cy=id=>pos[id][1]*GY+(st.sel&&pos[st.sel]&&pos[id][1]>pos[st.sel][1]?st.exp:0);
+function select(id){st.sel=id;const c=id&&$(`.pc[data-p="${id}"]`);st.exp=c?c.querySelector('.more>span').scrollHeight+24:0;drawTree(false,true);if(c)setTimeout(()=>{const cr=$('#canvas').getBoundingClientRect(),r=c.getBoundingClientRect(),lim=cr.bottom-76;if(r.bottom>lim){view.y-=r.bottom-lim;apply()}},300)}
+function drawTree(fresh,only){const W=$('#world');const people=ids().filter(i=>pos[i]);
  let e='';const famKey=new Map();
  for(const id of people){const ps=parents(id).filter(p=>pos[p]);if(!ps.length)continue;const k=ps.sort().join('+');if(!famKey.has(k))famKey.set(k,[]);famKey.get(k).push(id)}
- for(const c of couples){if(!vis(c[0])||!vis(c[1])||!pos[c[0]]||!pos[c[1]])continue;const [l,r]=pos[c[0]][0]<pos[c[1]][0]?c:[c[1],c[0]];const lk=P[c[0]].lk||P[c[1]].lk||(c.includes('sari')&&false);e+=`<path class="edge${lk?' lk':''}" d="M${pos[l][0]*U+CW} ${cy(l)+CH/2}H${pos[r][0]*U}"/>`}
+ for(const c of couples){if(!vis(c[0])||!vis(c[1])||!pos[c[0]]||!pos[c[1]])continue;const [l,r]=pos[c[0]][0]<pos[c[1]][0]?c:[c[1],c[0]];const lk=P[c[0]].lk||P[c[1]].lk||(c.includes('sari')&&false);e+=`<path class="edge${lk?' lk':''}" style="d:path('M${pos[l][0]*U+CW} ${cy(l)+CH/2}H${pos[r][0]*U}')"/>`}
  for(const [k,ch] of famKey){const ps=k.split('+');const lk=ps.some(p=>P[p].lk);const mx=ps.length>1?(cx(ps[0])+cx(ps[1]))/2:cx(ps[0]);const py=cy(ps[0])+CH/2;const midY=cy(ch[0])-26;const xs=ch.map(cx);
-  e+=`<path class="edge${lk?' lk':''}${lk&&fresh?' new':''}" d="M${mx} ${py}V${midY}M${Math.min(mx,...xs)} ${midY}H${Math.max(mx,...xs)}${xs.map(x=>`M${x} ${midY}V${midY+26}`).join('')}"/>`}
- W.innerHTML=`<svg width="1500" height="640">${e}</svg>`+people.map((id,i)=>`<button class="pc${P[id].me?' me':''}${dead(id)?' dead':''}${P[id].lk?' lk':''}" data-p="${id}" aria-expanded="${st.sel===id}" style="left:${pos[id][0]*U}px;top:${cy(id)}px;animation-delay:${(P[id].lk&&fresh?i*40:i*25)}ms">${ph(id)}<b>${esc(disp(id))}</b><span class="more"><span>${dead(id)?`<i>${P[id].b} – ${P[id].d}</i><i>Dimakamkan di ${esc(dom(id))}</i>`:`<i>Lahir ${P[id].b||'belum diisi'}</i><i>Tinggal di ${esc(dom(id))}</i>`}<em>Ketuk lagi untuk info lengkap</em></span></span></button>`).join('');
+  e+=`<path class="edge${lk?' lk':''}${lk&&fresh?' new':''}" style="d:path('M${mx} ${py}V${midY}M${Math.min(mx,...xs)} ${midY}H${Math.max(mx,...xs)}${xs.map(x=>`M${x} ${midY}V${midY+26}`).join('')}')"/>`}
+ if(only){const ps=W.querySelectorAll('.edge'),nd=[...e.matchAll(/d:path\('([^']*)'\)/g)];nd.forEach((m,i)=>ps[i]&&(ps[i].style.d=`path('${m[1]}')`));W.querySelectorAll('.pc').forEach(c=>{c.style.top=cy(c.dataset.p)+'px';c.setAttribute('aria-expanded',st.sel===c.dataset.p)});return}
+ W.innerHTML=`<svg width="1500" height="900">${e}</svg>`+people.map((id,i)=>`<button class="pc${P[id].me?' me':''}${dead(id)?' dead':''}${P[id].lk?' lk':''}" data-p="${id}" aria-expanded="${st.sel===id}" style="left:${pos[id][0]*U}px;top:${cy(id)}px;animation-delay:${(P[id].lk&&fresh?i*40:i*25)}ms">${ph(id)}<b>${esc(disp(id))}</b><span class="more"><span>${dead(id)?`<i>${P[id].b} – ${P[id].d}</i><i>Dimakamkan di ${esc(dom(id))}</i>`:`<i>Lahir ${P[id].b||'belum diisi'}</i><i>Tinggal di ${esc(dom(id))}</i>`}<em>Ketuk lagi untuk info lengkap</em></span></span></button>`).join('');
  $('#hint').style.display=st.linked||st.hintOff?'none':'flex'}
 $('#hintX').onclick=()=>{st.hintOff=1;$('#hint').style.display='none'};
 function apply(){$('#world').style.transform=`translate(${view.x}px,${view.y}px) scale(${view.k})`}
 function center(id,k){const c=$('#canvas');view.k=k||view.k;view.x=c.clientWidth/2-cx(id)*view.k;view.y=c.clientHeight/2-(cy(id)+CH/2)*view.k;apply()}
-{const c=$('#canvas');let s=null;
- c.addEventListener('pointerdown',e=>{s={x:e.clientX,y:e.clientY,vx:view.x,vy:view.y};moved=false;$('#world').classList.add('drag')});
- c.addEventListener('pointermove',e=>{if(!s)return;const dx=e.clientX-s.x,dy=e.clientY-s.y;if(Math.abs(dx)+Math.abs(dy)>6)moved=true;view.x=s.vx+dx;view.y=s.vy+dy;apply()});
- const end=()=>{s=null;$('#world').classList.remove('drag');setTimeout(()=>moved=false,0)};
- c.addEventListener('pointerup',end);c.addEventListener('pointerleave',end);
+{const c=$('#canvas'),pts=new Map();let s=null,pz=null;
+ const rel=e=>{const r=c.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}};
+ const startPan=()=>{const [q]=pts.values();s={x:q.x,y:q.y,vx:view.x,vy:view.y}};
+ const startPinch=()=>{const [a,b]=pts.values();const m={x:(a.x+b.x)/2,y:(a.y+b.y)/2};pz={d:Math.hypot(a.x-b.x,a.y-b.y)||1,k:view.k,wx:(m.x-view.x)/view.k,wy:(m.y-view.y)/view.k};s=null;moved=true};
+ c.addEventListener('pointerdown',e=>{pts.set(e.pointerId,rel(e));if(pts.size===1){moved=false;startPan()}else if(pts.size===2)startPinch();$('#world').classList.add('drag')});
+ c.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,rel(e));
+  if(pts.size>=2&&pz){const [a,b]=pts.values();const k=Math.min(1.8,Math.max(.4,pz.k*Math.hypot(a.x-b.x,a.y-b.y)/pz.d));const m={x:(a.x+b.x)/2,y:(a.y+b.y)/2};view.k=k;view.x=m.x-pz.wx*k;view.y=m.y-pz.wy*k;apply();return}
+  if(!s)return;const q=pts.get(e.pointerId),dx=q.x-s.x,dy=q.y-s.y;if(Math.abs(dx)+Math.abs(dy)>6)moved=true;if(moved){view.x=s.vx+dx;view.y=s.vy+dy;apply()}});
+ const end=e=>{pts.delete(e.pointerId);if(pts.size===1){pz=null;startPan();return}if(pts.size===0){s=null;pz=null;$('#world').classList.remove('drag');setTimeout(()=>moved=false,0)}};
+ c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);c.addEventListener('pointerleave',end);
  c.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY<0?1.12:1/1.12)},{passive:false})}
-function zoom(f){const c=$('#canvas');const k=Math.min(1.6,Math.max(.4,view.k*f));const mx=c.clientWidth/2,my=c.clientHeight/2;view.x=mx-(mx-view.x)*k/view.k;view.y=my-(my-view.y)*k/view.k;view.k=k;apply()}
+function zoom(f){const c=$('#canvas');const k=Math.min(1.8,Math.max(.4,view.k*f));const mx=c.clientWidth/2,my=c.clientHeight/2;view.x=mx-(mx-view.x)*k/view.k;view.y=my-(my-view.y)*k/view.k;view.k=k;apply()}
 $('#zin').onclick=()=>zoom(1.2);$('#zout').onclick=()=>zoom(1/1.2);$('#zme').onclick=()=>center('andi');
 
 /* ---------- list ---------- */
