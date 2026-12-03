@@ -11,6 +11,7 @@ export async function demoSignIn(formData: FormData) {
   const user = Object.values(DEMO_USERS).find((u) => u.id === formData.get("user"));
   if (!user) throw new Error("Unknown demo user");
   (await cookies()).set(DEMO_COOKIE, user.id, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+  // proxy/layout send people without a tree on to /mulai.
   redirect("/pohon");
 }
 

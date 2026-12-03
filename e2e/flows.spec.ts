@@ -1,15 +1,30 @@
 import AxeBuilder from "@axe-core/playwright";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 
-async function signIn(browser: Browser, who: "Andi" | "Sari"): Promise<Page> {
+async function signIn(browser: Browser, who: "Andi" | "Sari" | "Rudi"): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await page.goto("/masuk");
   await page.getByRole("button", { name: new RegExp(`Masuk sebagai ${who}`) }).click();
-  await page.waitForURL("**/pohon");
+  await page.waitForURL(who === "Rudi" ? "**/mulai" : "**/pohon");
   return page;
 }
 
 test.describe.configure({ mode: "serial" });
+
+test("pengguna baru membuat pohon lewat wizard satu pertanyaan per layar", async ({ browser }) => {
+  const page = await signIn(browser, "Rudi");
+  await expect(page.getByLabel("Nama depan")).toHaveValue("Rudi");
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await expect(page.locator(".err")).toContainText("laki-laki atau perempuan");
+  await page.getByRole("button", { name: "Laki-laki" }).click();
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await page.getByLabel("Tahun lahir").fill("1990");
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await page.getByRole("button", { name: "Buat pohon saya" }).click();
+  await page.waitForURL("**/pohon");
+  await expect(page.locator(".pc.me")).toContainText("Rudi");
+});
 
 test("tambah anak lewat wizard, lalu hapus dan urungkan", async ({ browser }) => {
   const page = await signIn(browser, "Andi");

@@ -35,16 +35,16 @@ export function LinkView() {
         {view.incoming.length > 0 && (
           <div className="card" style={{ borderColor: "var(--link)" }}>
             <h2>Permintaan sambung masuk</h2>
+            <p className="mut" style={{ margin: "0 0 4px" }}>
+              Jika disetujui, keluarga peminta bisa melihat nama, foto, dan tahun lahir keluarga Anda. Alamat, tempat lahir, dan catatan
+              tetap tersembunyi. Mereka tidak bisa mengubah pohon Anda, dan sambungan bisa diputus kapan saja.
+            </p>
             {view.incoming.map((r) => (
               <div key={r.id} style={{ marginTop: 12 }}>
                 <p className="mut" style={{ marginBottom: 8 }}>
                   <b>{r.fromTreeName}</b> bilang orang ini sama dengan orang di pohon Anda:
                 </p>
                 <PairRow a={r.toPerson} b={r.fromPerson} score={r.score} />
-                <p className="mut" style={{ margin: "8px 0" }}>
-                  Jika disetujui, {r.fromTreeName} bisa melihat nama, foto, dan tahun lahir keluarga Anda. Alamat, tempat lahir, dan
-                  catatan tetap tersembunyi. Mereka tidak bisa mengubah pohon Anda, dan sambungan bisa diputus kapan saja.
-                </p>
                 {(r.score ?? 0) < 60 && (
                   <p className="err" style={{ margin: "0 0 8px" }}>
                     Data kedua orang ini kurang cocok. Setujui hanya jika Anda yakin mengenal keluarga ini.

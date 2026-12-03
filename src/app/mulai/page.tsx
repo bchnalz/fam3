@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { requireViewer } from "@/lib/auth/session";
 import { getMembership } from "@/server/family";
@@ -24,6 +25,7 @@ export default function StartPage() {
 }
 
 async function Gate() {
+  await connection();
   const viewer = await requireViewer();
   if (await getMembership(viewer.id)) redirect("/pohon");
   return <StartForm suggestedName={viewer.name} />;

@@ -7,6 +7,8 @@ import { parentChild, persons, treeMembers, trees, unions } from "./schema";
 export const DEMO_USERS = {
   andi: { id: "demo-andi", name: "Andi Pratama", email: "andi@contoh.test" },
   sari: { id: "demo-sari", name: "Sari Wulandari", email: "sari@contoh.test" },
+  /** A brand-new user with no tree yet, to try the first-run flow. */
+  rudi: { id: "demo-rudi", name: "Rudi Hartono", email: "rudi@contoh.test" },
 } as const;
 
 /** Stable UUIDs for the sample ids, so links in the demo survive restarts. */

@@ -25,6 +25,9 @@ export default function SignInPage() {
               <button type="submit" className="btn ghost" name="user" value={DEMO_USERS.sari.id}>
                 Masuk sebagai {DEMO_USERS.sari.name}
               </button>
+              <button type="submit" className="btn ghost" name="user" value={DEMO_USERS.rudi.id}>
+                Masuk sebagai {DEMO_USERS.rudi.name} (pengguna baru)
+              </button>
             </form>
           )}
           {!neonAuthEnabled && !demoAuthEnabled && <p className="err">Login belum dikonfigurasi. Hubungi pengelola aplikasi.</p>}
