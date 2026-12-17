@@ -80,7 +80,8 @@ export function AddWizard() {
     fam.showToast({
       message: `${newName} sudah ditambahkan ke pohon.`,
       undo: async () => {
-        await removePersonAction(id);
+        const r = await removePersonAction(id);
+        return r.ok ? undefined : r.error;
       },
     });
     fam.setFocusId(id);

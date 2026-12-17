@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchScore, normalizeName, suggestMatches } from "../matching";
+import { canSuggest, matchScore, normalizeName, suggestMatches } from "../matching";
 import { samplePersons, TREE_A, TREE_B } from "../sample-family";
 import type { PersonNode } from "../types";
 
@@ -32,9 +32,32 @@ describe("matchScore", () => {
 describe("suggestMatches", () => {
   it("finds Sari as the bridge between the two sample families", () => {
     const all = samplePersons();
-    const top = suggestMatches(all.filter((x) => x.treeId === TREE_A), all.filter((x) => x.treeId === TREE_B))[0];
+    const top = suggestMatches(all.filter((x) => x.treeId === TREE_A), all.filter((x) => x.treeId === TREE_B), 2026)[0];
     expect(top?.mine.id).toBe("sari");
     expect(top?.theirs.id).toBe("b-sari");
     expect(top?.score).toBeGreaterThanOrEqual(90);
+  });
+});
+
+describe("living people need two signals", () => {
+  const joko = p({ givenName: "Joko", surname: "Susilo", sex: "L", birthYear: 1963 });
+
+  it("does not suggest a living person from a name alone", () => {
+    // Exact name + "both alive" used to reach 63 points and reveal Joko's birth year.
+    const guess = p({ givenName: "Joko", surname: "Susilo", sex: "L" });
+    expect(canSuggest(guess, joko, 2026)).toBeNull();
+  });
+
+  it("does not suggest a living person when the birth year is far off", () => {
+    expect(canSuggest(p({ givenName: "Joko Susilo", sex: "L", birthYear: 1970 }), joko, 2026)).toBeNull();
+  });
+
+  it("suggests a living person when name and birth year (within 2) both match", () => {
+    expect(canSuggest(p({ givenName: "Joko Susilo", sex: "L", birthYear: 1964 }), joko, 2026)).not.toBeNull();
+  });
+
+  it("still suggests someone who has passed away from a strong name match", () => {
+    const late = p({ givenName: "Soedarmo", sex: "L", birthYear: 1938, deathYear: 2015, isDeceased: true });
+    expect(canSuggest(p({ givenName: "Sudarmo", sex: "L", isDeceased: true }), late, 2026)).not.toBeNull();
   });
 });

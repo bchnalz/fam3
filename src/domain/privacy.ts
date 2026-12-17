@@ -2,7 +2,8 @@ import type { PersonNode } from "./types";
 
 /**
  * The single privacy filter. Every person record that leaves the server
- * (pages, linked trees, GEDCOM export) passes through `redactPerson`.
+ * (pages, linked trees, pending requests, photos) passes through `redactPerson`
+ * or `candidateView`. Photos are served by /api/photo, which applies the same rules.
  *
  * Rules:
  * - Members of the person's own tree see everything.
@@ -55,7 +56,9 @@ export function redactPerson(p: PersonNode, access: Access, currentYear: number)
 /**
  * How a person in another family's tree is shown to someone who only typed
  * their Family Code (no approved link yet): just enough to recognise them.
- * Deceased people are public anyway; living people show name and birth year only.
+ * Deceased people are public anyway. Living people show their name only: no
+ * photo, no birth year, no places. The requester already knows the birth year
+ * (it is one of the two signals needed to suggest them at all).
  */
 export function candidateView(p: PersonNode, currentYear: number): VisiblePerson {
   if (!isLiving(p, currentYear)) return redactPerson(p, "public", currentYear);
@@ -66,8 +69,6 @@ export function candidateView(p: PersonNode, currentYear: number): VisiblePerson
     givenName: p.givenName,
     surname: p.surname,
     sex: p.sex,
-    birthYear: p.birthYear,
-    birthQualifier: p.birthQualifier,
     isDeceased: false,
     redacted: true,
   };

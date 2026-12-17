@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireViewer } from "@/lib/auth/session";
 import * as M from "@/server/mutations";
+import { deletePhotos, storePhoto } from "@/server/photo-store";
 import { personInput, relation, uuid } from "@/server/validation";
 
 /**
@@ -71,14 +72,16 @@ export async function setPhotoAction(id: unknown, dataUrl: unknown) {
     const bytes = Buffer.from(url.split(",")[1] ?? "", "base64");
     const type = imageType(bytes);
     if (!type) throw new M.UserFacingError("File ini bukan foto JPEG atau WebP.");
-    let stored = `data:image/${type};base64,${bytes.toString("base64")}`;
-    if (process.env.BLOB_READ_WRITE_TOKEN) {
-      const { put } = await import("@vercel/blob");
-      const ext = type === "jpeg" ? "jpg" : "webp";
-      const blob = await put(`photos/${personId}.${ext}`, bytes, { access: "public", contentType: `image/${type}`, addRandomSuffix: true });
-      stored = blob.url;
+    const stored = await storePhoto(personId, bytes, type);
+    let previous: string | null;
+    try {
+      previous = await M.setPhoto(u, personId, stored);
+    } catch (e) {
+      await deletePhotos([stored]);
+      throw e;
     }
-    await M.setPhoto(u, personId, stored);
+    // The old file goes as soon as the new one is saved, so its address stops working.
+    await deletePhotos([previous]);
   });
 }
 
