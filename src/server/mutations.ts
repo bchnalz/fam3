@@ -1,9 +1,9 @@
 import "server-only";
-import { and, count, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
 import { generateFamilyCode, normalizeFamilyCode } from "@/domain/family-code";
 import { linkProblem } from "@/domain/link-check";
-import { matchScore, suggestMatches } from "@/domain/matching";
-import { candidateView, type VisiblePerson } from "@/domain/privacy";
+import { canSuggest, matchScore, suggestMatches } from "@/domain/matching";
+import { candidateView, isLiving, type VisiblePerson } from "@/domain/privacy";
 import type { FamilyGraph } from "@/domain/types";
 import { getDb } from "@/lib/db";
 import { changeLog, parentChild, personLinks, persons, rateEvents, treeMembers, trees, unions } from "@/lib/db/schema";
@@ -85,12 +85,43 @@ async function pairGraph(db: Db | Tx, treeA: string, treeB: string, skipLinkId?:
         ),
       ),
   ]);
+  // Relations of deleted people stay stored (so Urungkan restores them) but no longer count.
+  const live = new Set(ps.map((r) => r.id));
   return {
     persons: new Map(ps.map((r) => [r.id, toNode(r)])),
-    parentLinks: pcs.map((r) => ({ childId: r.childId, parentId: r.parentId, kind: r.kind })),
-    unions: us.map((u) => ({ id: u.id, partnerA: u.partnerA, partnerB: u.partnerB, status: u.status })),
+    parentLinks: pcs
+      .filter((r) => live.has(r.childId) && live.has(r.parentId))
+      .map((r) => ({ childId: r.childId, parentId: r.parentId, kind: r.kind })),
+    unions: us
+      .filter((u) => live.has(u.partnerA) && live.has(u.partnerB))
+      .map((u) => ({ id: u.id, partnerA: u.partnerA, partnerB: u.partnerB, status: u.status })),
     sameAs: ls.map((l) => ({ a: l.fromPersonId, b: l.toPersonId })),
   };
+}
+
+/** Parents of `childId` who are not deleted. */
+async function liveParents(tx: Db | Tx, childId: string) {
+  return tx
+    .select({ parentId: parentChild.parentId })
+    .from(parentChild)
+    .innerJoin(persons, eq(persons.id, parentChild.parentId))
+    .where(and(eq(parentChild.childId, childId), isNull(persons.deletedAt)));
+}
+
+/** Spouses of `personId` who are not deleted. */
+async function liveSpouses(tx: Db | Tx, treeId: string, personId: string) {
+  const rows = await tx
+    .select()
+    .from(unions)
+    .where(and(eq(unions.treeId, treeId), or(eq(unions.partnerA, personId), eq(unions.partnerB, personId))));
+  const others = rows.map((u) => (u.partnerA === personId ? u.partnerB : u.partnerA));
+  if (!others.length) return [];
+  const alive = await tx
+    .select({ id: persons.id })
+    .from(persons)
+    .where(and(inArray(persons.id, others), isNull(persons.deletedAt)));
+  const ok = new Set(alive.map((r) => r.id));
+  return others.filter((id) => ok.has(id));
 }
 
 function personValues(input: PersonInput) {
@@ -145,7 +176,8 @@ export async function addRelative(userId: string, anchorId: string, relation: Re
       .where(and(eq(persons.id, anchorId), eq(persons.treeId, m.treeId), isNull(persons.deletedAt)));
     if (!anchor) throw new UserFacingError("Orang ini tidak ada di pohon Anda.");
 
-    const anchorParents = await tx.select().from(parentChild).where(eq(parentChild.childId, anchorId));
+    // Only living records count: a parent removed with Urungkan must not block adding the right one.
+    const anchorParents = await liveParents(tx, anchorId);
     if (relation === "parent" && anchorParents.length >= 2) {
       throw new UserFacingError(`${anchor.givenName} sudah punya ayah dan ibu di pohon.`);
     }
@@ -160,15 +192,9 @@ export async function addRelative(userId: string, anchorId: string, relation: Re
     if (!created) throw new Error("person insert failed");
 
     if (relation === "child") {
-      const spouseRows = await tx
-        .select()
-        .from(unions)
-        .where(and(eq(unions.treeId, m.treeId), or(eq(unions.partnerA, anchorId), eq(unions.partnerB, anchorId))));
+      const spouses = await liveSpouses(tx, m.treeId, anchorId);
       const parents = [anchorId];
-      if (spouseRows.length === 1) {
-        const u = spouseRows[0] as (typeof spouseRows)[number];
-        parents.push(u.partnerA === anchorId ? u.partnerB : u.partnerA);
-      }
+      if (spouses.length === 1) parents.push(spouses[0] as string);
       await tx.insert(parentChild).values(parents.map((p) => ({ treeId: m.treeId, childId: created.id, parentId: p })));
     } else if (relation === "parent") {
       await tx.insert(parentChild).values({ treeId: m.treeId, childId: anchorId, parentId: created.id });
@@ -197,15 +223,25 @@ export async function updatePerson(userId: string, personId: string, input: Pers
   });
 }
 
-export async function setPhoto(userId: string, personId: string, photoUrl: string | null) {
+/**
+ * Store a new photo reference and log it. Returns the previous reference so the
+ * caller can delete the old file. The log keeps only whether there was a photo,
+ * never the image or its storage address.
+ */
+export async function setPhoto(userId: string, personId: string, photoUrl: string | null): Promise<string | null> {
   const m = await requireEditor(userId);
   const db = await getDb();
-  const updated = await db
-    .update(persons)
-    .set({ photoUrl, updatedAt: new Date() })
-    .where(and(eq(persons.id, personId), eq(persons.treeId, m.treeId)))
-    .returning({ id: persons.id });
-  if (!updated.length) throw new UserFacingError("Orang ini tidak ada di pohon Anda.");
+  return db.transaction(async (tx) => {
+    const [before] = await tx
+      .select({ photoUrl: persons.photoUrl })
+      .from(persons)
+      .where(and(eq(persons.id, personId), eq(persons.treeId, m.treeId), isNull(persons.deletedAt)))
+      .for("update");
+    if (!before) throw new UserFacingError("Orang ini tidak ada di pohon Anda.");
+    await tx.update(persons).set({ photoUrl, updatedAt: new Date() }).where(eq(persons.id, personId));
+    await log(tx, m.treeId, userId, "photo", "person", personId, { hasPhoto: !!before.photoUrl }, { hasPhoto: !!photoUrl });
+    return before.photoUrl;
+  });
 }
 
 /** Throws unless the viewer may edit this person (checked before any upload). */
@@ -247,13 +283,63 @@ export async function removePerson(userId: string, personId: string) {
   });
 }
 
+/**
+ * Undo a removal. Refused when the tree moved on in a way the old record no
+ * longer fits, e.g. the child already got two other parents in the meantime.
+ */
 export async function restorePerson(userId: string, personId: string) {
   const m = await requireEditor(userId);
   const db = await getDb();
   await db.transaction(async (tx) => {
-    await tx.update(persons).set({ deletedAt: null }).where(and(eq(persons.id, personId), eq(persons.treeId, m.treeId)));
+    const [p] = await tx
+      .select()
+      .from(persons)
+      .where(and(eq(persons.id, personId), eq(persons.treeId, m.treeId), isNotNull(persons.deletedAt)))
+      .for("update");
+    if (!p) throw new UserFacingError("Orang ini sudah ada di pohon atau tidak bisa dikembalikan.");
+    const children = await tx
+      .select({ childId: parentChild.childId, givenName: persons.givenName })
+      .from(parentChild)
+      .innerJoin(persons, eq(persons.id, parentChild.childId))
+      .where(and(eq(parentChild.parentId, personId), isNull(persons.deletedAt)));
+    for (const c of children) {
+      if ((await liveParents(tx, c.childId)).length >= 2) {
+        throw new UserFacingError(`${p.givenName} tidak bisa dikembalikan karena ${c.givenName} sudah punya ayah dan ibu lain di pohon.`);
+      }
+    }
+    await tx.update(persons).set({ deletedAt: null }).where(eq(persons.id, personId));
     await log(tx, m.treeId, userId, "restore", "person", personId, null, null);
   });
+}
+
+/**
+ * Photos of people removed more than `days` ago: their file references are
+ * cleared and returned so the caller can delete the files. Run from a cron.
+ * Until then the photo route already refuses removed people.
+ */
+export async function takeStalePhotos(days = 30): Promise<string[]> {
+  const db = await getDb();
+  const cutoff = new Date(Date.now() - days * 24 * HOUR);
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ id: persons.id, photoUrl: persons.photoUrl })
+      .from(persons)
+      .where(and(isNotNull(persons.deletedAt), lt(persons.deletedAt, cutoff), isNotNull(persons.photoUrl)))
+      .for("update");
+    if (!rows.length) return [];
+    await tx.update(persons).set({ photoUrl: null }).where(inArray(persons.id, rows.map((r) => r.id)));
+    return rows.map((r) => r.photoUrl).filter((x): x is string => !!x);
+  });
+}
+
+/** Abuse-limit counters older than any window we check (the longest is 24 hours). */
+export async function pruneRateEvents(): Promise<number> {
+  const db = await getDb();
+  const rows = await db
+    .delete(rateEvents)
+    .where(lt(rateEvents.at, new Date(Date.now() - 48 * HOUR)))
+    .returning({ id: rateEvents.id });
+  return rows.length;
 }
 
 /** Look up another family by its code and suggest who might be the same person. */
@@ -286,7 +372,7 @@ export async function lookupFamilyCode(userId: string, rawCode: string) {
   const theirNodes = theirs.map(toNode);
   // Before the other family approves, a code only shows people the requester
   // already knows (strong name matches) and people who have passed away.
-  const matches = suggestMatches(mine.map(toNode), theirNodes, 60, 5).map((s) => ({
+  const matches = suggestMatches(mine.map(toNode), theirNodes, year).map((s) => ({
     mine: s.mine,
     theirs: candidateView(s.theirs, year),
     score: s.score,
@@ -321,9 +407,19 @@ export async function requestLink(userId: string, myPersonId: string, rawCode: s
     throw new UserFacingError("Masih ada permintaan yang belum dijawab keluarga ini. Tunggu mereka menjawab dulu.");
   }
 
+  // Only people the code lookup could have shown: a strong match (two signals
+  // for a living person) or someone who has passed away. Anything else would
+  // let a requester reach hidden living relatives by id.
+  const year = new Date().getFullYear();
+  const myNode = toNode(mine);
+  const theirNode = toNode(theirs);
+  if (isLiving(theirNode, year) && !canSuggest(myNode, theirNode, year)) {
+    throw new UserFacingError("Orang yang dipilih tidak ditemukan.");
+  }
+
   const problem = linkProblem(await pairGraph(db, m.treeId, tree.id), myPersonId, theirPersonId);
   if (problem) throw new UserFacingError(problem);
-  const score = matchScore(toNode(mine), toNode(theirs)).score;
+  const score = matchScore(myNode, theirNode).score;
 
   try {
     await db.transaction(async (tx) => {

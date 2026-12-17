@@ -55,6 +55,32 @@ test("tambah anak lewat wizard, lalu hapus dan urungkan", async ({ browser }) =>
   await expect(page.locator(".page").getByText("Laras").first()).toBeVisible();
 });
 
+/** A tiny real JPEG, so the browser can decode and resize it like a camera photo. */
+const JPEG = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCSiiivBPbP/9k=", "base64");
+
+test("foto hanya bisa dibuka lewat route yang mengecek akses", async ({ browser }) => {
+  const andi = await signIn(browser, "Andi");
+  await andi.goto("/daftar");
+  await andi.getByText("Laras", { exact: false }).first().click();
+  const dialog = andi.locator("dialog[open]");
+  await expect(dialog.getByText(/tidak bisa ditarik kembali/)).toBeVisible();
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "laras.jpg", mimeType: "image/jpeg", buffer: JPEG });
+  const img = dialog.locator(".av img").first();
+  await expect(img).toHaveAttribute("src", /^\/api\/photo\/[0-9a-f-]+\?v=/);
+  const src = (await img.getAttribute("src")) ?? "";
+
+  const own = await andi.request.get(src);
+  expect(own.status()).toBe(200);
+  expect(own.headers()["content-type"]).toMatch(/^image\//);
+  expect(own.headers()["cache-control"]).toContain("no-cache");
+
+  // Another family without an approved link, and a signed-out visitor, get nothing.
+  const sari = await signIn(browser, "Sari");
+  expect((await sari.request.get(src)).status()).toBe(404);
+  const anon = await (await browser.newContext()).request.get(new URL(src, andi.url()).toString());
+  expect(anon.status()).toBe(401);
+});
+
 test("sambung dua pohon dengan Kode Keluarga dan persetujuan", async ({ browser }) => {
   const sari = await signIn(browser, "Sari");
   await sari.goto("/sambung");

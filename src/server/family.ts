@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
-import { accessFor, redactPerson, type VisiblePerson } from "@/domain/privacy";
+import { accessFor, candidateView, isLiving, redactPerson, type VisiblePerson } from "@/domain/privacy";
 import type { ParentLink, PersonNode, Union } from "@/domain/types";
 import { getDb } from "@/lib/db";
 import { parentChild, personLinks, persons, treeMembers, trees, unions } from "@/lib/db/schema";
@@ -57,6 +57,15 @@ export async function getMembership(userId: string): Promise<Membership | null> 
   return rows[0] ?? null;
 }
 
+/**
+ * The address a browser uses for a person's photo. Never the stored file
+ * itself: /api/photo checks the viewer's access on every request, so a
+ * disconnected family or a removed person stops showing at once.
+ */
+export function photoSrc(r: Pick<typeof persons.$inferSelect, "id" | "photoUrl" | "updatedAt">): string | null {
+  return r.photoUrl ? `/api/photo/${r.id}?v=${r.updatedAt.getTime().toString(36)}` : null;
+}
+
 export function toNode(r: typeof persons.$inferSelect): PersonNode {
   return {
     id: r.id,
@@ -72,7 +81,7 @@ export function toNode(r: typeof persons.$inferSelect): PersonNode {
     isDeceased: r.isDeceased,
     domicile: r.domicile,
     burialPlace: r.burialPlace,
-    photoUrl: r.photoUrl,
+    photoUrl: photoSrc(r),
     notes: r.notes,
     claimedByUserId: r.claimedByUserId,
   };
@@ -107,15 +116,19 @@ export async function loadFamilyView(userId: string): Promise<FamilyView | null>
       : Promise.resolve([]),
   ]);
 
+  // Relations of removed people stay stored for Urungkan, but are not shown or counted.
+  const live = new Set(personRows.map((r) => r.id));
   const member = new Set([m.treeId]);
   const redact = (r: typeof persons.$inferSelect) => redactPerson(toNode(r), accessFor(r.treeId, member, linkedTreeIds), currentYear);
   const treeName = new Map(treeRows.map((t) => [t.id, t.name]));
   const pendingById = new Map(pendingPeople.map((p) => [p.id, p]));
-  // A pending request only shows the two people involved, as a linked family would see them.
+  // A pending request shows the other family's person only as the code lookup
+  // did: no photo, and for a living person no birth year. Nothing is shared
+  // until the other family approves.
   const asLinked = (id: string) => {
     const r = pendingById.get(id);
-    if (!r) return null;
-    return redactPerson(toNode(r), r.treeId === m.treeId ? "member" : "linked", currentYear);
+    if (!r || r.deletedAt) return null;
+    return r.treeId === m.treeId ? redactPerson(toNode(r), "member", currentYear) : candidateView(toNode(r), currentYear);
   };
   const requestView = (l: (typeof links)[number]): LinkRequestView | null => {
     const fromPerson = asLinked(l.fromPersonId);
@@ -135,8 +148,12 @@ export async function loadFamilyView(userId: string): Promise<FamilyView | null>
   return {
     tree: m,
     persons: personRows.map(redact),
-    parentLinks: pcRows.map((r) => ({ childId: r.childId, parentId: r.parentId, kind: r.kind })),
-    unions: unionRows.map((u) => ({ id: u.id, partnerA: u.partnerA, partnerB: u.partnerB, status: u.status })),
+    parentLinks: pcRows
+      .filter((r) => live.has(r.childId) && live.has(r.parentId))
+      .map((r) => ({ childId: r.childId, parentId: r.parentId, kind: r.kind })),
+    unions: unionRows
+      .filter((u) => live.has(u.partnerA) && live.has(u.partnerB))
+      .map((u) => ({ id: u.id, partnerA: u.partnerA, partnerB: u.partnerB, status: u.status })),
     sameAs: approved.map((l) => ({ a: l.fromPersonId, b: l.toPersonId })),
     linkedTrees: approved.map((l) => {
       const other = l.fromTreeId === m.treeId ? l.toTreeId : l.fromTreeId;
@@ -146,4 +163,37 @@ export async function loadFamilyView(userId: string): Promise<FamilyView | null>
     outgoing: pending.filter((l) => l.fromTreeId === m.treeId).map(requestView).filter((x): x is LinkRequestView => !!x),
     currentYear,
   };
+}
+
+/**
+ * The stored photo reference of `personId`, if the viewer may see it, else null.
+ * Same rules as `redactPerson`: own tree, a family with an approved link, or a
+ * person who has passed away. Removed people and pending requests show nothing.
+ */
+export async function photoForViewer(userId: string, personId: string): Promise<{ ref: string; version: string } | null> {
+  const m = await getMembership(userId);
+  if (!m) return null;
+  const db = await getDb();
+  const [p] = await db
+    .select()
+    .from(persons)
+    .where(and(eq(persons.id, personId), isNull(persons.deletedAt)));
+  if (!p?.photoUrl) return null;
+  const version = p.updatedAt.getTime().toString(36);
+  if (p.treeId === m.treeId) return { ref: p.photoUrl, version };
+  const [link] = await db
+    .select({ id: personLinks.id })
+    .from(personLinks)
+    .where(
+      and(
+        eq(personLinks.status, "approved"),
+        or(
+          and(eq(personLinks.fromTreeId, m.treeId), eq(personLinks.toTreeId, p.treeId)),
+          and(eq(personLinks.fromTreeId, p.treeId), eq(personLinks.toTreeId, m.treeId)),
+        ),
+      ),
+    )
+    .limit(1);
+  if (link) return { ref: p.photoUrl, version };
+  return isLiving(toNode(p), new Date().getFullYear()) ? null : { ref: p.photoUrl, version };
 }
