@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { PwaProvider } from "@/components/pwa/pwa-context";
+import { PwaRootNotices } from "@/components/pwa/pwa-notices";
 import "./globals.css";
 
 // Plus Jakarta Sans: an open-source typeface designed in Jakarta.
@@ -9,6 +11,12 @@ export const metadata: Metadata = {
   title: { default: "fam3", template: "%s · fam3" },
   description: "Pohon keluarga yang bisa disambungkan dengan keluarga lain, mudah dipakai semua umur.",
   applicationName: "fam3",
+  appleWebApp: { capable: true, title: "fam3", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
+  icons: {
+    icon: [{ url: "/icons/icon.svg", type: "image/svg+xml" }],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
+  },
 };
 
 export const viewport: Viewport = {
@@ -32,7 +40,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             __html: "try{var f=localStorage.getItem('fam3:fs');if(f)document.documentElement.style.setProperty('--fs',f+'px')}catch(e){}",
           }}
         />
-        {children}
+        <PwaProvider>
+          {children}
+          <PwaRootNotices />
+        </PwaProvider>
       </body>
     </html>
   );

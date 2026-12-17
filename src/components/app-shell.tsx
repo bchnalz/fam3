@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./icons";
 import { PersonDialog } from "./person-dialog";
+import { PullToRefresh } from "./pwa/pull-to-refresh";
+import { usePwa } from "./pwa/pwa-context";
+import { PwaNotices } from "./pwa/pwa-notices";
 import { Toast } from "./toast";
 
 const TABS: { href: string; label: string; title: string; icon: IconName }[] = [
@@ -22,6 +25,13 @@ export function AppShell({ children, viewerName }: { children: React.ReactNode; 
   const router = useRouter();
   const tab = TABS.find((t) => path.startsWith(t.href)) ?? TABS[0];
   const [fs, setFs] = useState(18);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const { setShellActive } = usePwa();
+
+  useEffect(() => {
+    setShellActive(true);
+    return () => setShellActive(false);
+  }, [setShellActive]);
 
   useEffect(() => {
     const saved = Number(localStorage.getItem("fam3:fs"));
@@ -38,7 +48,7 @@ export function AppShell({ children, viewerName }: { children: React.ReactNode; 
   }
 
   return (
-    <div className="shell">
+    <div className="shell" ref={shellRef}>
       <header className="top">
         {tab?.href !== "/pohon" && (
           <button type="button" className="pill" onClick={() => router.push("/pohon")}>
@@ -51,7 +61,11 @@ export function AppShell({ children, viewerName }: { children: React.ReactNode; 
           Aa {fs}
         </button>
       </header>
-      <main className="main">{children}</main>
+      <main className="main">
+        {children}
+        <PullToRefresh areaRef={shellRef} />
+        <PwaNotices inShell />
+      </main>
       <nav className="nav" aria-label="Menu utama">
         {TABS.map((t) => (
           <Link key={t.href} href={t.href} aria-current={t === tab ? "page" : undefined} className={t.icon === "tambah" ? "add" : undefined}>
