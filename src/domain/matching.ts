@@ -1,3 +1,4 @@
+import { isLiving } from "./privacy";
 import type { PersonNode } from "./types";
 
 /**
@@ -71,13 +72,36 @@ export function matchScore(a: PersonNode, b: PersonNode): MatchScore {
   return { score: Math.max(0, Math.min(100, score)), reasons };
 }
 
+/** Score at or above which a pair is worth suggesting. */
+export const SUGGEST_MIN = 60;
+
+/**
+ * A name alone proves nothing about a living person: anyone holding a Family
+ * Code could type names one by one to find out who exists. For a living
+ * candidate we need two independent signals, a shared name and a birth year
+ * the requester already knows (within 2 years).
+ */
+export function confirmsLiving(mine: PersonNode, theirs: PersonNode): boolean {
+  if (nameScore(mine, theirs) < 0.5) return false;
+  if (mine.birthYear == null || theirs.birthYear == null) return false;
+  return Math.abs(mine.birthYear - theirs.birthYear) <= 2;
+}
+
+/** Whether `theirs` may be suggested (and requested) as the same person as `mine`. */
+export function canSuggest(mine: PersonNode, theirs: PersonNode, currentYear: number, min = SUGGEST_MIN): MatchScore | null {
+  const m = matchScore(mine, theirs);
+  if (m.score < min) return null;
+  if (isLiving(theirs, currentYear) && !confirmsLiving(mine, theirs)) return null;
+  return m;
+}
+
 /** Best candidate pairs between two trees, strongest first. */
-export function suggestMatches(mine: PersonNode[], theirs: PersonNode[], min = 60, limit = 5) {
+export function suggestMatches(mine: PersonNode[], theirs: PersonNode[], currentYear: number, min = SUGGEST_MIN, limit = 5) {
   const out: { mine: PersonNode; theirs: PersonNode; score: number; reasons: string[] }[] = [];
   for (const a of mine) {
     for (const b of theirs) {
-      const m = matchScore(a, b);
-      if (m.score >= min) out.push({ mine: a, theirs: b, ...m });
+      const m = canSuggest(a, b, currentYear, min);
+      if (m) out.push({ mine: a, theirs: b, ...m });
     }
   }
   return out.sort((x, y) => y.score - x.score).slice(0, limit);

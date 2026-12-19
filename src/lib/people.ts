@@ -38,7 +38,9 @@ export function birthLabel(p: VisiblePerson): string {
 
 export function lifeSpan(p: VisiblePerson): string {
   if (p.isDeceased) return `${p.birthYear ?? "?"} – ${p.deathYear ?? "?"}`;
-  return p.birthYear != null ? `Lahir ${birthLabel(p)}` : "Tahun lahir belum diisi";
+  if (p.birthYear != null) return `Lahir ${birthLabel(p)}`;
+  // Another family's living relative: the year is hidden, not missing.
+  return p.redacted ? "Masih hidup" : "Tahun lahir belum diisi";
 }
 
 export function capitalize(s: string): string {

@@ -65,7 +65,8 @@ export function PersonDialog() {
     fam.showToast({
       message: `${firstName(p as NonNullable<typeof p>)} dihapus dari pohon.`,
       undo: async () => {
-        await restorePersonAction(id);
+        const r = await restorePersonAction(id);
+        return r.ok ? undefined : r.error;
       },
     });
   }
@@ -194,6 +195,10 @@ export function PersonDialog() {
                     </button>
                   </div>
                   <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => choosePhoto(e.target.files?.[0])} />
+                  <p className="mut" style={{ margin: 0 }}>
+                    Foto hanya bisa dibuka oleh keluarga Anda dan keluarga yang sudah tersambung. Foto yang pernah dilihat keluarga
+                    lain mungkin sudah tersimpan di perangkat mereka dan tidak bisa ditarik kembali.
+                  </p>
                   {term !== "Anda" && (
                     <button type="button" className="btn danger" onClick={() => setMode("confirm")}>Hapus dari pohon</button>
                   )}

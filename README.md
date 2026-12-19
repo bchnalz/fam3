@@ -25,8 +25,12 @@ dan menyiapkan dua keluarga contoh. Di halaman **Masuk**, pilih *Masuk sebagai A
    Ini mengisi `DATABASE_URL` dan `DATABASE_URL_UNPOOLED`.
 2. Aktifkan **Neon Auth** di Neon Console, lalu isi `NEON_AUTH_BASE_URL` dan
    `NEON_AUTH_COOKIE_SECRET` (`openssl rand -base64 32`). Nyalakan Email OTP dan Google.
-3. Tambahkan **Blob** di Vercel Storage untuk foto (`BLOB_READ_WRITE_TOKEN`).
-4. Jalankan migrasi: `npm run db:migrate` (memakai `DATABASE_URL_UNPOOLED`).
+3. Tambahkan **Blob** di Vercel Storage untuk foto (`BLOB_READ_WRITE_TOKEN`) dan pilih akses **Private**.
+   Foto tidak pernah punya alamat publik: browser membukanya lewat `/api/photo/<id>`, yang mengecek login dan
+   filter privasi di setiap permintaan.
+4. Isi `CRON_SECRET` (`openssl rand -base64 32`). Cron harian di `vercel.json` menghapus file foto orang yang
+   sudah dihapus lebih dari 30 hari dan membersihkan penghitung batas spam.
+5. Jalankan migrasi: `npm run db:migrate` (memakai `DATABASE_URL_UNPOOLED`).
 
 Daftar lengkap variabel: [`.env.example`](.env.example).
 
@@ -57,10 +61,38 @@ e2e/             uji alur utama + aksesibilitas
 
 ## Privasi
 
-Semua data yang keluar dari server melewati satu filter (`src/domain/privacy.ts`):
+Semua data orang yang keluar dari server melewati satu filter (`src/domain/privacy.ts`):
 
 - Anggota pohon sendiri melihat semuanya.
 - Keluarga yang sudah tersambung melihat orang yang masih hidup hanya sebatas nama, foto, dan tahun lahir.
   Tempat, domisili, dan catatan tetap di dalam keluarga.
 - Orang lain hanya melihat "Orang hidup" tanpa nama.
 - "Masih hidup" berarti tidak ada tahun wafat dan lahir kurang dari 110 tahun lalu.
+
+Sebelum disetujui (hanya memegang Kode Keluarga, atau permintaan masih menunggu):
+
+- Orang hidup dari keluarga lain hanya muncul kalau **dua tanda** cocok: nama dan tahun lahir (selisih paling banyak
+  2 tahun) yang sudah diketik peminta di pohonnya sendiri. Nama saja tidak cukup.
+- Yang ditampilkan hanya nama, tanpa foto dan tanpa tahun lahir.
+- Permintaan sambung hanya bisa ditujukan ke orang yang memang ditampilkan, atau orang yang sudah wafat.
+
+Foto:
+
+- Disimpan di Blob privat (atau di database saat pengembangan) dan hanya disajikan lewat `/api/photo/<id>`,
+  yang menerapkan aturan di atas di setiap permintaan. Sambungan diputus atau orang dihapus berarti foto langsung
+  berhenti tampil.
+- File lama dihapus saat foto diganti; file milik orang yang dihapus dibuang setelah 30 hari (masa Urungkan).
+- Salinan yang sudah pernah dilihat keluarga lain di perangkat mereka tidak bisa ditarik kembali. Ini juga
+  ditulis di layar saat memilih foto.
+
+## Rencana (belum dibuat)
+
+Bagian ini jujur soal apa yang **belum** ada di kode, walaupun disebut di `CLAUDE.md`:
+
+- Impor dan ekspor GEDCOM 7.0 / 5.5.1. Skema database sudah mengikuti model GEDCOM, tapi belum ada pengimpor
+  maupun pengekspor.
+- Terjemahan dengan next-intl (Inggris, Jepang). Semua teks UI masih ditulis langsung dalam bahasa Indonesia.
+- Komponen shadcn/ui (Radix). UI saat ini memakai komponen dan CSS buatan sendiri.
+- Layar riwayat dan rollback dari `change_log`. Semua perubahan (termasuk foto) sudah dicatat, tapi baru bisa
+  dibatalkan lewat tombol Urungkan sesaat setelah menghapus atau menambah orang.
+- Penggabungan dua catatan orang di satu pohon, beserta pembatalannya.

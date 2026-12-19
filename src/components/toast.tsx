@@ -22,8 +22,8 @@ export function Toast() {
             <button
               type="button"
               onClick={async () => {
-                await toast.undo?.();
-                showToast(null);
+                const failed = await toast.undo?.();
+                showToast(failed ? { message: failed } : null);
               }}
             >
               Urungkan

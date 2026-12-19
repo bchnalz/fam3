@@ -8,7 +8,8 @@ import type { FamilyView } from "@/server/family";
 
 export interface ToastState {
   message: string;
-  undo?: () => Promise<void> | void;
+  /** Returns a message when undoing failed, so the person is told instead of left guessing. */
+  undo?: () => Promise<string | undefined> | undefined;
 }
 
 interface FamilyCtx {
