@@ -24,6 +24,30 @@ test("pengguna baru membuat pohon lewat wizard satu pertanyaan per layar", async
   await page.getByRole("button", { name: "Buat pohon saya" }).click();
   await page.waitForURL("**/pohon");
   await expect(page.locator(".pc.me")).toContainText("Rudi");
+
+  // A new tree is not a dead end: empty slots invite the next relative.
+  await expect(page.getByRole("link", { name: "Tambah pasangan" })).toBeVisible();
+  await page.getByRole("link", { name: "Tambah orang tua" }).click();
+  await page.waitForURL("**/tambah?**");
+  await expect(page.getByRole("heading", { name: "Siapa namanya?" })).toBeVisible();
+  await page.getByLabel("Nama depan").fill("Hartono");
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await page.getByRole("button", { name: "Laki-laki" }).click();
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await page.getByRole("button", { name: /Tidak tahu/ }).click();
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await page.getByRole("button", { name: /Ya, masih hidup/ }).click();
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await page.getByRole("button", { name: "Simpan ke pohon" }).click();
+  await page.waitForURL("**/pohon");
+
+  // The tree centres on the new person, and the zoom buttons move above the Undo message.
+  const card = page.locator(".pc", { hasText: "Hartono" }).filter({ hasNotText: "Rudi" });
+  await expect(card).toBeInViewport({ ratio: 1 });
+  const toast = await page.locator(".toast").boundingBox();
+  const tools = await page.locator(".tools").boundingBox();
+  if (!toast || !tools) throw new Error("toast or zoom buttons missing");
+  expect(tools.y + tools.height).toBeLessThanOrEqual(toast.y);
 });
 
 test("tambah anak lewat wizard, lalu hapus dan urungkan", async ({ browser }) => {
@@ -93,12 +117,19 @@ test("sambung dua pohon dengan Kode Keluarga dan persetujuan", async ({ browser 
   await andi.getByLabel("Kode keluarga").fill(code.toLowerCase().replaceAll("-", " "));
   await andi.getByRole("button", { name: "Cari keluarga" }).click();
   await andi.locator("button.match").first().click();
+  await expect(andi.getByText(/mereka bisa melihat nama, foto, dan tahun lahir semua anggota keluarga Anda/)).toBeVisible();
   await andi.getByRole("button", { name: "Kirim permintaan sambung" }).click();
   await expect(andi.getByText(/Permintaan terkirim/)).toBeVisible();
 
   await sari.reload();
-  await sari.getByRole("button", { name: /Setujui/ }).click();
-  await expect(sari.getByRole("button", { name: /Setujui/ })).toHaveCount(0);
+  await sari.getByRole("button", { name: "Setujui" }).click();
+  // Approving is confirmed first, then the result is said out loud with a way to see it.
+  await expect(sari.getByText(/Sambungkan pohon dengan/)).toBeVisible();
+  await sari.getByRole("button", { name: "Ya, sambungkan" }).click();
+  await expect(sari.locator(".toast")).toContainText("sudah tersambung");
+  await expect(sari.getByRole("button", { name: "Setujui" })).toHaveCount(0);
+  await sari.locator(".toast").getByRole("link", { name: "Lihat di pohon" }).click();
+  await sari.waitForURL("**/pohon");
 
   await andi.goto("/pohon");
   await expect(andi.locator(".pc.lk").first()).toBeVisible();

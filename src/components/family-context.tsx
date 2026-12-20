@@ -10,6 +10,8 @@ export interface ToastState {
   message: string;
   /** Returns a message when undoing failed, so the person is told instead of left guessing. */
   undo?: () => Promise<string | undefined> | undefined;
+  /** A next step, e.g. "Lihat di pohon" after a link is approved. */
+  action?: { label: string; href: string };
 }
 
 interface FamilyCtx {

@@ -24,9 +24,11 @@ export function AddWizard() {
   })();
 
   const [anchor, setAnchor] = useState(initialAnchor);
-  const [rel, setRel] = useState<Rel | null>(null);
+  // Opened from a "+ Tambah …" card in the tree: the relation is already chosen, so start at the name.
+  const presetRel = (["child", "parent", "sibling", "spouse"] as const).find((r) => r === params.get("hubungan")) ?? null;
+  const [rel, setRel] = useState<Rel | null>(presetRel);
   const [v, setV] = useState<PersonFormValues>(emptyPerson);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(presetRel ? 1 : 0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const firstField = useRef<HTMLInputElement>(null);

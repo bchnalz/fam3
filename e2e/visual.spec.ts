@@ -105,3 +105,16 @@ test("kurangi gerakan: kartu pohon langsung terbuka tanpa animasi", async ({ bro
   expect(late).toBeGreaterThan(0);
   expect(early).toBeCloseTo(late, 0);
 });
+
+test("Ganti kode minta konfirmasi dulu, dan Batal tidak mengubah apa pun", async ({ browser }) => {
+  const page = await signInAndi(browser);
+  await page.goto("/sambung");
+  const code = await page.locator(".code").textContent();
+  await page.getByRole("button", { name: /Ganti kode/ }).click();
+  await expect(page.getByRole("group", { name: "Ganti Kode Keluarga?" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ya, ganti kode" })).toBeFocused();
+  expect(await axe(page)).toEqual([]);
+  await page.getByRole("button", { name: "Batal" }).click();
+  await expect(page.getByRole("button", { name: /Ganti kode/ })).toBeFocused();
+  await expect(page.locator(".code")).toHaveText(code ?? "");
+});
