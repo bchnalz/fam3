@@ -3,10 +3,11 @@
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { layoutTree, type TreeLayout } from "@/domain/layout";
+import { layoutTree, SPOUSE_GAP, type TreeLayout } from "@/domain/layout";
 import { displayName } from "@/lib/people";
 import { Avatar } from "./avatar";
 import { useFamily } from "./family-context";
+import { Icon } from "./icons";
 import { useTextScale } from "./text-size";
 
 // Card grid at the default 18px text size. Cards are sized in rem (see .pc in globals.css),
@@ -61,13 +62,14 @@ export function TreeView() {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: px/py read the latest layout via `at`
   const centerOn = useCallback(
-    (id: string, animate = true) => {
+    (id: string, animate = true): boolean => {
       const c = canvas.current;
-      if (!c || !at.has(id)) return;
+      if (!c || !at.has(id)) return false;
       const k = v.current.k;
       v.current.x = c.clientWidth / 2 - (px(id) + CARD_W / 2) * k;
       v.current.y = c.clientHeight / 2 - (py(id) + CARD_H / 2) * k;
       apply(animate);
+      return true;
     },
     [at, apply, CARD_W, CARD_H],
   );
@@ -84,12 +86,13 @@ export function TreeView() {
     apply(true);
   };
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: run once per focus target and text size
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run once per focus target, text size and layout
   useEffect(() => {
-    if (focus) centerOn(focus, false);
-    fam.setFocusId(null);
-    // Only on first show, when the requested focus changes, and when the text size (card grid) changes.
-  }, [focus, scale]);
+    if (!focus) return;
+    // A person added a moment ago may not be in the refreshed family yet: keep the request until they are.
+    if (centerOn(focus, false) || !fam.focusId) fam.setFocusId(null);
+    // On first show, when the requested focus changes or arrives, and when the text size (card grid) changes.
+  }, [focus, scale, at]);
 
   useEffect(() => {
     const c = canvas.current;
@@ -240,6 +243,31 @@ export function TreeView() {
   }
 
   const showLinkHint = view.linkedTrees.length === 0 && view.incoming.length === 0;
+  const ghosts = starterCards();
+
+  /**
+   * While a tree is young, empty slots next to "you" invite the next step: dashed
+   * "+ Tambah orang tua" / "+ Tambah pasangan" cards that open the wizard with the
+   * relation already chosen. They vanish once filled, or once the tree has grown.
+   */
+  function starterCards() {
+    if (!selfId || !layout || view.tree.role === "viewer") return [];
+    const ownCount = ix.ids().filter((id) => !fam.isLinked(id)).length;
+    if (ownCount >= 6) return [];
+    const self = at.get(selfId);
+    if (!self) return [];
+    const taken = (gen: number, x: number) => layout.nodes.some((n) => n.gen === gen && Math.abs(n.x - x) < 1 + SPOUSE_GAP / 2);
+    const out: { key: string; x: number; gen: number; label: string; href: string }[] = [];
+    const parents = ix.parents(selfId).filter((p) => !fam.isLinked(p));
+    const parentSlot =
+      parents.length === 0 ? { x: self.x, gen: self.gen - 1 } : parents.length === 1 ? { x: (at.get(parents[0] as string)?.x ?? self.x) + 1 + SPOUSE_GAP, gen: self.gen - 1 } : null;
+    if (parentSlot && !taken(parentSlot.gen, parentSlot.x))
+      out.push({ key: "parent", ...parentSlot, label: "Tambah orang tua", href: `/tambah?untuk=${selfId}&hubungan=parent` });
+    const spouseSlot = { x: self.x + 1 + SPOUSE_GAP, gen: self.gen };
+    if (ix.spouses(selfId).length === 0 && !taken(spouseSlot.gen, spouseSlot.x))
+      out.push({ key: "spouse", ...spouseSlot, label: "Tambah pasangan", href: `/tambah?untuk=${selfId}&hubungan=spouse` });
+    return out;
+  }
   return (
     <>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: background tap only clears selection; cards are buttons and Escape works */}
@@ -301,6 +329,20 @@ export function TreeView() {
               </motion.button>
             );
           })}
+          {ghosts.map((g) => (
+            <Link
+              key={g.key}
+              href={g.href}
+              className="pc ghost"
+              onClick={(e) => moved.current && e.preventDefault()}
+              style={{ left: g.x * CARD_W, top: g.gen * ROW_H + (selGen != null && g.gen > selGen ? exp : 0) }}
+            >
+              <span className="av" aria-hidden="true">
+                <Icon name="tambah" width={2.6} />
+              </span>
+              <b>{g.label}</b>
+            </Link>
+          ))}
         </div>
       </div>
       {view.incoming.length > 0 ? (

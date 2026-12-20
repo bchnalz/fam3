@@ -2,7 +2,7 @@
 
 import { motion } from "motion/react";
 import QRCode from "qrcode";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { decideLinkAction, lookupCodeAction, requestLinkAction, revokeLinkAction, rotateCodeAction } from "@/app/(app)/actions";
 import type { VisiblePerson } from "@/domain/privacy";
 import { displayName, lifeSpan } from "@/lib/people";
@@ -40,25 +40,7 @@ export function LinkView() {
               tetap tersembunyi. Mereka tidak bisa mengubah pohon Anda, dan sambungan bisa diputus kapan saja.
             </p>
             {view.incoming.map((r) => (
-              <div key={r.id} style={{ marginTop: 12 }}>
-                <p className="mut" style={{ marginBottom: 8 }}>
-                  <b>{r.fromTreeName}</b> bilang orang ini sama dengan orang di pohon Anda:
-                </p>
-                <PairRow a={r.toPerson} b={r.fromPerson} score={r.score} />
-                {(r.score ?? 0) < 60 && (
-                  <p className="err" style={{ margin: "0 0 8px" }}>
-                    Data kedua orang ini kurang cocok. Setujui hanya jika Anda yakin mengenal keluarga ini.
-                  </p>
-                )}
-                <div className="row2">
-                  <button type="button" className="btn link" onClick={async () => { const x = await decideLinkAction(r.id, true); if (!x.ok) setError(x.error); }}>
-                    Setujui
-                  </button>
-                  <button type="button" className="btn ghost" onClick={async () => { const x = await decideLinkAction(r.id, false); if (!x.ok) setError(x.error); }}>
-                    Tolak
-                  </button>
-                </div>
-              </div>
+              <IncomingRequest key={r.id} request={r} isOwner={view.tree.role === "owner"} onError={setError} />
             ))}
           </div>
         )}
@@ -73,9 +55,18 @@ export function LinkView() {
               <div key={r.id} style={{ marginTop: 10 }}>
                 <p className="mut" style={{ marginBottom: 6 }}>Ke {r.toTreeName}</p>
                 <PairRow a={r.fromPerson} b={r.toPerson} score={r.score} />
-                <button type="button" className="btn ghost" onClick={async () => { const x = await revokeLinkAction(r.id); if (!x.ok) setError(x.error); }}>
-                  Batalkan permintaan
-                </button>
+                <ConfirmAction
+                  label="Batalkan permintaan"
+                  question={`Batalkan permintaan ke ${r.toTreeName}?`}
+                  yes="Ya, batalkan"
+                  danger
+                  onConfirm={async () => {
+                    const x = await revokeLinkAction(r.id);
+                    if (!x.ok) return setError(x.error);
+                    setError(null);
+                    fam.showToast({ message: `Permintaan ke ${r.toTreeName} dibatalkan.` });
+                  }}
+                />
               </div>
             ))}
           </div>
@@ -88,9 +79,19 @@ export function LinkView() {
             {view.linkedTrees.map((t) => (
               <div key={t.linkId} className="stack" style={{ marginTop: 8 }}>
                 <p style={{ margin: 0, fontWeight: 700 }}>{t.name}</p>
-                <button type="button" className="btn ghost" onClick={async () => { const x = await revokeLinkAction(t.linkId); if (!x.ok) setError(x.error); }}>
-                  Putuskan sambungan
-                </button>
+                <ConfirmAction
+                  label="Putuskan sambungan"
+                  question={`Putuskan sambungan dengan ${t.name}?`}
+                  detail="Kedua keluarga tidak lagi saling melihat. Tidak ada data yang dihapus. Untuk menyambung lagi, perlu permintaan dan persetujuan baru."
+                  yes="Ya, putuskan"
+                  danger
+                  onConfirm={async () => {
+                    const x = await revokeLinkAction(t.linkId);
+                    if (!x.ok) return setError(x.error);
+                    setError(null);
+                    fam.showToast({ message: `Sambungan dengan ${t.name} sudah diputus.` });
+                  }}
+                />
               </div>
             ))}
           </div>
@@ -115,6 +116,7 @@ function PairRow({ a, b, score }: { a: VisiblePerson; b: VisiblePerson; score: n
 }
 
 function MyCode({ code, canRotate, onError }: { code: string; canRotate: boolean; onError: (e: string | null) => void }) {
+  const fam = useFamily();
   const [svg, setSvg] = useState("");
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -153,17 +155,19 @@ function MyCode({ code, canRotate, onError }: { code: string; canRotate: boolean
         </a>
       </div>
       {canRotate && (
-        <button
-          type="button"
-          className="btn ghost"
-          style={{ marginTop: 10 }}
-          onClick={async () => {
-            const r = await rotateCodeAction();
-            onError(r.ok ? null : r.error);
-          }}
-        >
-          Ganti kode (kode lama tidak berlaku)
-        </button>
+        <div style={{ marginTop: 10 }}>
+          <ConfirmAction
+            label="Ganti kode (kode lama tidak berlaku)"
+            question="Ganti Kode Keluarga?"
+            detail="Kode lama langsung tidak berlaku. Keluarga yang belum memakainya perlu kode yang baru. Sambungan yang sudah ada tetap tersambung."
+            yes="Ya, ganti kode"
+            onConfirm={async () => {
+              const r = await rotateCodeAction();
+              onError(r.ok ? null : r.error);
+              if (r.ok) fam.showToast({ message: "Kode Keluarga sudah diganti. Bagikan kode yang baru." });
+            }}
+          />
+        </div>
       )}
     </div>
   );
@@ -267,9 +271,150 @@ function EnterCode({ onError }: { onError: (e: string | null) => void }) {
             Orang yang masih hidup baru terlihat setelah keluarga itu setuju. Tidak menemukan orangnya? Minta mereka memasukkan
             Kode Keluarga Anda, karena mereka lebih mengenal pohonnya sendiri.
           </p>
+          <p className="priv" style={{ margin: "0 0 12px" }}>
+            <Icon name="lock" />
+            <span>
+              Jika {found.name} setuju, mereka bisa melihat nama, foto, dan tahun lahir semua anggota keluarga Anda yang masih hidup, dan
+              Anda bisa melihat milik mereka. Alamat, tempat lahir, dan catatan tetap tersembunyi. Sambungan bisa diputus kapan saja.
+            </span>
+          </p>
           <button type="button" className="btn link" onClick={send} disabled={busy}>Kirim permintaan sambung</button>
         </motion.div>
       )}
     </div>
+  );
+}
+
+type Incoming = ReturnType<typeof useFamily>["view"]["incoming"][number];
+
+/** One incoming request: approve or reject, each confirmed first, with a clear result. */
+function IncomingRequest({ request: r, isOwner, onError }: { request: Incoming; isOwner: boolean; onError: (e: string | null) => void }) {
+  const fam = useFamily();
+  async function decide(approve: boolean) {
+    const x = await decideLinkAction(r.id, approve);
+    if (!x.ok) return onError(x.error);
+    onError(null);
+    fam.showToast(
+      approve
+        ? {
+            message: `Pohon Anda sudah tersambung dengan ${r.fromTreeName}.`,
+            action: { label: "Lihat di pohon", href: "/pohon" },
+            undo: async () => {
+              const u = await revokeLinkAction(r.id);
+              return u.ok ? undefined : u.error;
+            },
+          }
+        : { message: `Permintaan dari ${r.fromTreeName} ditolak.` },
+    );
+  }
+  return (
+    <div style={{ marginTop: 12 }}>
+      <p className="mut" style={{ marginBottom: 8 }}>
+        <b>{r.fromTreeName}</b> bilang orang ini sama dengan orang di pohon Anda:
+      </p>
+      <PairRow a={r.toPerson} b={r.fromPerson} score={r.score} />
+      {(r.score ?? 0) < 60 && (
+        <p className="err" style={{ margin: "0 0 8px" }}>
+          Data kedua orang ini kurang cocok. Setujui hanya jika Anda yakin mengenal keluarga ini.
+        </p>
+      )}
+      {isOwner ? (
+        <div className="row2">
+          <ConfirmAction
+            label="Setujui"
+            className="btn link"
+            question={`Sambungkan pohon dengan ${r.fromTreeName}?`}
+            detail="Mereka akan melihat nama, foto, dan tahun lahir anggota keluarga Anda yang masih hidup."
+            yes="Ya, sambungkan"
+            onConfirm={() => decide(true)}
+            wide
+          />
+          <ConfirmAction
+            label="Tolak"
+            question={`Tolak permintaan dari ${r.fromTreeName}?`}
+            yes="Ya, tolak"
+            danger
+            onConfirm={() => decide(false)}
+            wide
+          />
+        </div>
+      ) : (
+        <p className="mut" style={{ margin: 0 }}>
+          Hanya pemilik pohon yang bisa menyetujui atau menolak permintaan ini.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A button whose action is confirmed in place before it runs: the question, a short
+ * consequence, and "Ya" / "Batal". Used for decisions that affect another family.
+ */
+function ConfirmAction({
+  label,
+  question,
+  detail,
+  yes,
+  danger,
+  className = "btn ghost",
+  wide,
+  onConfirm,
+}: {
+  label: string;
+  question: string;
+  detail?: string;
+  yes: string;
+  danger?: boolean;
+  className?: string;
+  /** Spread the open confirmation across a .row2 grid instead of one cell. */
+  wide?: boolean;
+  onConfirm: () => Promise<unknown>;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const yesRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const wasAsking = useRef(false);
+  useEffect(() => {
+    if (asking) yesRef.current?.focus();
+    else if (wasAsking.current) triggerRef.current?.focus();
+    wasAsking.current = asking;
+  }, [asking]);
+
+  if (!asking) {
+    return (
+      <button ref={triggerRef} type="button" className={className} onClick={() => setAsking(true)}>
+        {label}
+      </button>
+    );
+  }
+  return (
+    <fieldset className="confirm" style={wide ? { gridColumn: "1 / -1" } : undefined}>
+      <legend className="confirm-q">{question}</legend>
+      {detail && <p className="mut">{detail}</p>}
+      <div className="row2">
+        <button
+          ref={yesRef}
+          type="button"
+          className={danger ? "btn danger" : "btn link"}
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await onConfirm();
+            } finally {
+              setBusy(false);
+              setAsking(false);
+            }
+          }}
+        >
+          {busy ? "Sebentar…" : yes}
+        </button>
+        <button type="button" className="btn ghost" disabled={busy} onClick={() => setAsking(false)}>
+          Batal
+        </button>
+      </div>
+    </fieldset>
   );
 }

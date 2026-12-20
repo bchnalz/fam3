@@ -437,8 +437,10 @@ export async function requestLink(userId: string, myPersonId: string, rawCode: s
 }
 
 /** Only an owner or editor of the receiving tree can approve or reject. */
+/** Linking opens the family's living members to another family, so only the tree's owner decides. */
 export async function decideLink(userId: string, linkId: string, approve: boolean) {
   const m = await requireEditor(userId);
+  if (m.role !== "owner") throw new UserFacingError("Hanya pemilik pohon yang bisa menyetujui atau menolak permintaan sambung.");
   const db = await getDb();
   await db.transaction(async (tx) => {
     if (approve) {

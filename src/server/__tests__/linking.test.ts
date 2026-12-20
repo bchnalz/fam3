@@ -1,4 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { TREE_B } from "@/domain/sample-family";
+import { getDb } from "@/lib/db";
+import { treeMembers } from "@/lib/db/schema";
 import { DEMO_USERS } from "@/lib/db/seed";
 import { loadFamilyView } from "../family";
 import { addRelative, decideLink, lookupFamilyCode, removePerson, requestLink, restorePerson, revokeLink, UserFacingError } from "../mutations";
@@ -44,6 +47,11 @@ describe("linking two families with a Family Code", () => {
 
     // Andi cannot approve his own request.
     await expect(decideLink(andi, sariView?.incoming[0]?.id ?? "", true)).rejects.toBeInstanceOf(UserFacingError);
+    // An editor of Sari's tree cannot decide either: only the owner opens the family to another one.
+    const db = await getDb();
+    await db.insert(treeMembers).values({ treeId: TREE_B, userId: "editor-of-b", role: "editor" });
+    await expect(decideLink("editor-of-b", sariView?.incoming[0]?.id ?? "", true)).rejects.toThrow(/pemilik/);
+    await expect(decideLink("editor-of-b", sariView?.incoming[0]?.id ?? "", false)).rejects.toThrow(/pemilik/);
     await decideLink(sari, sariView?.incoming[0]?.id ?? "", true);
 
     const after = await loadFamilyView(andi);
