@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><title>fam3</title>
+<rect width="100" height="100" rx="22" fill="#1d5b45"/>
+<g transform="translate(50 50) scale(0.92) translate(-50 -50)" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M50 34 V50 M50 50 H30 V62 M50 50 H70 V62"/>
+  <circle cx="50" cy="26" r="9" fill="#ffffff"/>
+  <circle cx="30" cy="72" r="9" fill="#ffffff"/>
+  <circle cx="70" cy="72" r="9" fill="#f0a020" stroke="#f0a020"/>
+</g></svg>

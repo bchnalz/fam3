@@ -4,6 +4,8 @@ Aplikasi silsilah keluarga yang bisa ditautkan dengan pohon keluarga orang lain.
 Bahasa UI utama: Indonesia (lalu Inggris, Jepang).
 
 ## Stack
+Target stack di bawah belum semuanya ada di kode (next-intl, shadcn/ui, GEDCOM, riwayat, penggabungan);
+lihat bagian "Rencana" di README.
 - Next.js 16 (App Router, Server Components, Server Actions), TypeScript strict
 - Neon Postgres (region Singapura) + Drizzle ORM / drizzle-kit, Neon Auth
 - Tailwind CSS v4 + shadcn/ui (Radix), Motion + React View Transitions
