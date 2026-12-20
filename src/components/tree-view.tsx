@@ -1,16 +1,19 @@
 "use client";
 
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { layoutTree, type TreeLayout } from "@/domain/layout";
 import { displayName } from "@/lib/people";
 import { Avatar } from "./avatar";
 import { useFamily } from "./family-context";
+import { useTextScale } from "./text-size";
 
-const CARD_W = 204;
-const CARD_H = 90;
-const ROW_H = 180;
+// Card grid at the default 18px text size. Cards are sized in rem (see .pc in globals.css),
+// so the grid is scaled by the reader's text size to keep cards from overlapping.
+const BASE_CARD_W = 204;
+const BASE_CARD_H = 90;
+const BASE_ROW_H = 180;
 const MIN_K = 0.4;
 const MAX_K = 1.8;
 const ease = [0.2, 0.8, 0.2, 1] as const;
@@ -26,6 +29,11 @@ export function TreeView() {
   const fam = useFamily();
   const { ix, selfId, view } = fam;
   const focus = fam.focusId ?? selfId ?? ix.ids()[0] ?? null;
+  const scale = useTextScale();
+  const CARD_W = BASE_CARD_W * scale;
+  const CARD_H = BASE_CARD_H * scale;
+  const ROW_H = BASE_ROW_H * scale;
+  const reduceMotion = useReducedMotion();
   const layout: TreeLayout | null = useMemo(() => (selfId ? layoutTree(ix, selfId) : null), [ix, selfId]);
   const at = useMemo(() => new Map(layout?.nodes.map((n) => [n.id, n]) ?? []), [layout]);
 
@@ -61,7 +69,7 @@ export function TreeView() {
       v.current.y = c.clientHeight / 2 - (py(id) + CARD_H / 2) * k;
       apply(animate);
     },
-    [at, apply],
+    [at, apply, CARD_W, CARD_H],
   );
 
   const zoomBy = (f: number) => {
@@ -76,12 +84,12 @@ export function TreeView() {
     apply(true);
   };
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: run once per focus target
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run once per focus target and text size
   useEffect(() => {
     if (focus) centerOn(focus, false);
     fam.setFocusId(null);
-    // Only on first show and when the requested focus changes.
-  }, [focus]);
+    // Only on first show, when the requested focus changes, and when the text size (card grid) changes.
+  }, [focus, scale]);
 
   useEffect(() => {
     const c = canvas.current;
@@ -208,7 +216,8 @@ export function TreeView() {
     else setSel(id);
   };
 
-  const transition = { duration: 0.28, ease };
+  // Motion's reducedMotion="user" only stops transforms; top/height/path animations are stopped here.
+  const transition = reduceMotion ? { duration: 0 } : { duration: 0.28, ease };
   const edges: { key: string; d: string; linked: boolean }[] = [];
   for (const [a, b] of layout.couples) {
     const [l, r] = px(a) < px(b) ? [a, b] : [b, a];

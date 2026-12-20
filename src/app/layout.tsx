@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { MotionProvider } from "@/components/motion-provider";
 import { PwaProvider } from "@/components/pwa/pwa-context";
 import { PwaRootNotices } from "@/components/pwa/pwa-notices";
 import "./globals.css";
@@ -40,10 +41,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             __html: "try{var f=localStorage.getItem('fam3:fs');if(f)document.documentElement.style.setProperty('--fs',f+'px')}catch(e){}",
           }}
         />
-        <PwaProvider>
-          {children}
-          <PwaRootNotices />
-        </PwaProvider>
+        <MotionProvider>
+          <PwaProvider>
+            {children}
+            <PwaRootNotices />
+          </PwaProvider>
+        </MotionProvider>
       </body>
     </html>
   );
