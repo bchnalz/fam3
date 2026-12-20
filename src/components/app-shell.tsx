@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Icon, type IconName } from "./icons";
 import { PersonDialog } from "./person-dialog";
 import { PullToRefresh } from "./pwa/pull-to-refresh";
 import { usePwa } from "./pwa/pwa-context";
 import { PwaNotices } from "./pwa/pwa-notices";
+import { setTextSize, TEXT_SIZES, useTextSize } from "./text-size";
 import { Toast } from "./toast";
 
 const TABS: { href: string; label: string; title: string; icon: IconName }[] = [
@@ -18,13 +19,11 @@ const TABS: { href: string; label: string; title: string; icon: IconName }[] = [
   { href: "/hubungan", label: "Hubungan", title: "Cek hubungan", icon: "hubungan" },
 ];
 
-const SIZES = [18, 21, 24];
-
 export function AppShell({ children, viewerName }: { children: React.ReactNode; viewerName: string }) {
   const path = usePathname();
   const router = useRouter();
   const tab = TABS.find((t) => path.startsWith(t.href)) ?? TABS[0];
-  const [fs, setFs] = useState(18);
+  const fs = useTextSize();
   const shellRef = useRef<HTMLDivElement>(null);
   const { setShellActive } = usePwa();
 
@@ -33,18 +32,9 @@ export function AppShell({ children, viewerName }: { children: React.ReactNode; 
     return () => setShellActive(false);
   }, [setShellActive]);
 
-  useEffect(() => {
-    const saved = Number(localStorage.getItem("fam3:fs"));
-    if (SIZES.includes(saved)) setFs(saved);
-  }, []);
-
   function cycleSize() {
-    const next = SIZES[(SIZES.indexOf(fs) + 1) % SIZES.length] ?? 18;
-    setFs(next);
-    document.documentElement.style.setProperty("--fs", `${next}px`);
-    try {
-      localStorage.setItem("fam3:fs", String(next));
-    } catch {}
+    const i = TEXT_SIZES.indexOf(fs as (typeof TEXT_SIZES)[number]);
+    setTextSize(TEXT_SIZES[(i + 1) % TEXT_SIZES.length] ?? TEXT_SIZES[0]);
   }
 
   return (
