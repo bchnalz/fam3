@@ -135,6 +135,52 @@ test("sambung dua pohon dengan Kode Keluarga dan persetujuan", async ({ browser 
   await expect(andi.locator(".pc.lk").first()).toBeVisible();
 });
 
+test("menambah anak dari orang dengan dua pasangan menanyakan orang tua yang satunya", async ({ browser }) => {
+  const page = await signIn(browser, "Andi");
+  await page.goto("/tambah");
+  // Andi already has Sari: the wizard says so before a second spouse is added.
+  await expect(page.getByRole("button", { name: /Pasangan/ })).toContainText("Sudah punya pasangan: Sari");
+  await page.getByRole("button", { name: /^Pasangan/ }).click();
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await page.getByLabel("Nama depan").fill("Rina");
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await page.getByRole("button", { name: "Perempuan" }).click();
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await page.getByRole("button", { name: /Tidak tahu/ }).click();
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await page.getByRole("button", { name: "Simpan ke pohon" }).click();
+  await page.waitForURL("**/pohon");
+
+  await page.goto("/tambah");
+  await page.getByRole("button", { name: /^Anak/ }).click();
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await expect(page.getByRole("heading", { name: "Anak dari Anda dan siapa?" })).toBeVisible();
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await expect(page.locator(".err")).toContainText("Pilih salah satu");
+  await page.getByRole("button", { name: /Rina/ }).click();
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await page.getByLabel("Nama depan").fill("Gilang");
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await page.getByRole("button", { name: "Laki-laki" }).click();
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await page.getByRole("button", { name: /Tidak tahu/ }).click();
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await page.getByRole("button", { name: /Sudah wafat/ }).click();
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  // Death year and burial place are two screens now.
+  await expect(page.getByRole("heading", { name: "Kapan Gilang wafat?" })).toBeVisible();
+  await page.getByRole("button", { name: "Lanjut" }).click();
+  await expect(page.getByRole("heading", { name: "Di mana Gilang dimakamkan?" })).toBeVisible();
+  await expect(page.locator(".card")).toContainText("Anak dari Anda dan Rina");
+  await page.getByRole("button", { name: "Simpan ke pohon" }).click();
+  await page.waitForURL("**/pohon");
+
+  await page.goto("/daftar");
+  await page.getByText("Gilang").first().click();
+  await expect(page.locator("dialog[open]")).toContainText(/Orang tua\s*Andi, Rina/);
+});
+
 for (const path of ["/", "/masuk", "/pohon", "/daftar", "/tambah", "/sambung", "/hubungan"]) {
   test(`aksesibilitas WCAG 2.2 AA: ${path}`, async ({ browser }) => {
     const page = await signIn(browser, "Andi");

@@ -30,12 +30,29 @@ describe("layoutTree", () => {
         }
       });
 
+      it("never places a spouse between their partner and the partner's siblings", () => {
+        const { at } = check(linked);
+        const [andi, sari, nadia] = ["andi", "sari", "nadia"].map((id) => at.get(id)?.x as number);
+        const between = (x: number, a: number, b: number) => x > Math.min(a, b) && x < Math.max(a, b);
+        expect(between(sari as number, andi as number, nadia as number)).toBe(false);
+      });
+
       it("keeps spouses next to each other", () => {
         const { l, at } = check(linked);
         for (const [a, b] of l.couples) expect(Math.abs((at.get(a)?.x as number) - (at.get(b)?.x as number))).toBeLessThan(1.5);
       });
     });
   }
+
+  it("puts in-laws from a linked tree on their own child's side", () => {
+    const { at, ix } = check(true);
+    const sari = at.get(ix.canon("sari"))?.x as number;
+    const andi = at.get("andi")?.x as number;
+    const joko = at.get("joko")?.x as number;
+    const bambang = at.get("bambang")?.x as number;
+    // Sari's parents stand on Sari's side of the couple, Andi's parents on Andi's.
+    expect(Math.sign(joko - bambang)).toBe(Math.sign(sari - andi));
+  });
 
   it("only lays out the focus person's connected family", () => {
     const { at } = check(false);

@@ -8,7 +8,7 @@ import { PersonDialog } from "./person-dialog";
 import { PullToRefresh } from "./pwa/pull-to-refresh";
 import { usePwa } from "./pwa/pwa-context";
 import { PwaNotices } from "./pwa/pwa-notices";
-import { setTextSize, TEXT_SIZES, useTextSize } from "./text-size";
+import { type AuthMode, SettingsMenu } from "./settings-menu";
 import { Toast } from "./toast";
 
 const TABS: { href: string; label: string; title: string; icon: IconName }[] = [
@@ -19,11 +19,20 @@ const TABS: { href: string; label: string; title: string; icon: IconName }[] = [
   { href: "/hubungan", label: "Hubungan", title: "Cek hubungan", icon: "hubungan" },
 ];
 
-export function AppShell({ children, viewerName }: { children: React.ReactNode; viewerName: string }) {
+export function AppShell({
+  children,
+  viewerName,
+  viewerEmail,
+  authMode,
+}: {
+  children: React.ReactNode;
+  viewerName: string;
+  viewerEmail: string;
+  authMode: AuthMode;
+}) {
   const path = usePathname();
   const router = useRouter();
   const tab = TABS.find((t) => path.startsWith(t.href)) ?? TABS[0];
-  const fs = useTextSize();
   const shellRef = useRef<HTMLDivElement>(null);
   const { setShellActive } = usePwa();
 
@@ -31,11 +40,6 @@ export function AppShell({ children, viewerName }: { children: React.ReactNode; 
     setShellActive(true);
     return () => setShellActive(false);
   }, [setShellActive]);
-
-  function cycleSize() {
-    const i = TEXT_SIZES.indexOf(fs as (typeof TEXT_SIZES)[number]);
-    setTextSize(TEXT_SIZES[(i + 1) % TEXT_SIZES.length] ?? TEXT_SIZES[0]);
-  }
 
   return (
     <div className="shell" ref={shellRef}>
@@ -47,9 +51,7 @@ export function AppShell({ children, viewerName }: { children: React.ReactNode; 
           </button>
         )}
         <h1>{tab?.title}</h1>
-        <button type="button" className="pill" onClick={cycleSize} aria-label={`Ukuran teks ${fs}, ketuk untuk mengubah`} title={`Masuk sebagai ${viewerName}`}>
-          Aa {fs}
-        </button>
+        <SettingsMenu viewerName={viewerName} viewerEmail={viewerEmail} authMode={authMode} />
       </header>
       <main className="main">
         {children}

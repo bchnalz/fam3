@@ -118,3 +118,35 @@ test("Ganti kode minta konfirmasi dulu, dan Batal tidak mengubah apa pun", async
   await expect(page.getByRole("button", { name: /Ganti kode/ })).toBeFocused();
   await expect(page.locator(".code")).toHaveText(code ?? "");
 });
+
+test("menu Aa: ganti ukuran teks, lihat siapa yang masuk, lalu Keluar", async ({ browser }) => {
+  const page = await signInAndi(browser);
+  await page.getByRole("button", { name: /Ukuran teks dan akun/ }).click();
+  const menu = page.getByRole("dialog", { name: "Tampilan dan akun" });
+  await expect(menu).toContainText("Andi Pratama");
+  await menu.getByRole("button", { name: "Aa 24" }).click();
+  await expect(page.locator("html")).toHaveCSS("font-size", "24px");
+  expect(await axe(page)).toEqual([]);
+  await menu.getByRole("button", { name: "Aa 18" }).click();
+  await menu.getByRole("button", { name: "Keluar" }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/pohon"));
+  await page.goto("/pohon");
+  await page.waitForURL("**/masuk");
+});
+
+test("pohon bisa digeser dengan tombol dan keyboard, tanpa gestur", async ({ browser }) => {
+  const page = await signInAndi(browser);
+  const world = page.locator(".world");
+  const before = await world.evaluate((e) => (e as HTMLElement).style.transform);
+  await page.getByRole("button", { name: "Geser" }).click();
+  await page.getByRole("button", { name: "Kanan →" }).click();
+  await expect.poll(() => world.evaluate((e) => (e as HTMLElement).style.transform)).not.toBe(before);
+  await page.getByRole("button", { name: "Ke saya" }).click();
+
+  // Tab moves through cards; a card that was off screen is brought into view.
+  for (let i = 0; i < 16; i++) {
+    await page.keyboard.press("Tab");
+    const focused = page.locator(".pc:focus");
+    if (await focused.count()) await expect(focused).toBeInViewport();
+  }
+});

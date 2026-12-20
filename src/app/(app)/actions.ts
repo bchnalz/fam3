@@ -35,8 +35,10 @@ export async function startTreeAction(input: unknown) {
   return run((u) => M.createTreeWithSelf(u, personInput.parse(input)));
 }
 
-export async function addRelativeAction(anchorId: unknown, rel: unknown, input: unknown) {
-  return run((u) => M.addRelative(u, uuid.parse(anchorId), relation.parse(rel), personInput.parse(input)));
+export async function addRelativeAction(anchorId: unknown, rel: unknown, input: unknown, otherParentId?: unknown) {
+  return run((u) =>
+    M.addRelative(u, uuid.parse(anchorId), relation.parse(rel), personInput.parse(input), uuid.nullable().optional().parse(otherParentId)),
+  );
 }
 
 export async function updatePersonAction(id: unknown, input: unknown) {

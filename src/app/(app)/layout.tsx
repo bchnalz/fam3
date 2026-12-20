@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { FamilyProvider } from "@/components/family-context";
+import { neonAuthEnabled } from "@/lib/auth/config";
 import { requireViewer } from "@/lib/auth/session";
 import { loadFamilyView } from "@/server/family";
 
@@ -22,7 +23,7 @@ async function FamilyLoader({ children }: { children: React.ReactNode }) {
   if (!view) redirect("/mulai");
   return (
     <FamilyProvider view={view}>
-      <AppShell viewerName={viewer.name}>{children}</AppShell>
+      <AppShell viewerName={viewer.name} viewerEmail={viewer.email} authMode={neonAuthEnabled ? "neon" : "demo"}>{children}</AppShell>
     </FamilyProvider>
   );
 }

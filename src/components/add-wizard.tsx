@@ -9,7 +9,7 @@ import { useFamily } from "./family-context";
 import { emptyPerson, type PersonFormValues, toInput } from "./person-form";
 
 type Rel = "child" | "parent" | "sibling" | "spouse";
-const STEPS = 6;
+type Step = "rel" | "other" | "name" | "sex" | "birth" | "alive" | "death" | "burial" | "place";
 
 /** One question per screen, big answers, a visible Back button, and Undo after saving. */
 export function AddWizard() {
@@ -28,6 +28,8 @@ export function AddWizard() {
   const presetRel = (["child", "parent", "sibling", "spouse"] as const).find((r) => r === params.get("hubungan")) ?? null;
   const [rel, setRel] = useState<Rel | null>(presetRel);
   const [v, setV] = useState<PersonFormValues>(emptyPerson);
+  // For a child of someone with more than one spouse: the other parent (null = not known / only the anchor).
+  const [other, setOther] = useState<string | null | undefined>(undefined);
   const [step, setStep] = useState(presetRel ? 1 : 0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,6 +46,20 @@ export function AddWizard() {
   if (!a) return <div className="page"><p className="mut">Belum ada orang di pohon.</p></div>;
 
   const parentCount = fam.ix.parents(anchor).filter((p) => !fam.isLinked(p)).length;
+  const spouses = fam.ix.spouses(anchor).filter((p) => !fam.isLinked(p) && fam.person(p));
+  const spouseNames = spouses.map((id) => firstName(fam.person(id) as NonNullable<ReturnType<typeof fam.person>>)).join(", ");
+  // One question per screen; which screens appear depends on earlier answers.
+  const flow: Step[] = [
+    "rel",
+    ...(rel === "child" && spouses.length >= 2 ? (["other"] as const) : []),
+    "name",
+    "sex",
+    "birth",
+    "alive",
+    ...(v.isDeceased ? (["death", "burial"] as const) : (["place"] as const)),
+  ];
+  const cur: Step = flow[Math.min(step, flow.length - 1)] ?? "rel";
+  const last = step >= flow.length - 1;
   const aName = anchor === fam.selfId ? "Anda" : firstName(a);
   const newName = v.givenName.trim().split(" ")[0] || "dia";
 
@@ -51,14 +67,19 @@ export function AddWizard() {
     { k: "child", title: "Anak", hint: `Anak dari ${aName}` },
     { k: "parent", title: "Orang tua", hint: "Ayah atau ibu", disabled: parentCount >= 2 ? "Ayah dan ibu sudah lengkap" : undefined },
     { k: "sibling", title: "Saudara kandung", hint: "Kakak atau adik", disabled: parentCount === 0 ? "Tambahkan orang tuanya dulu" : undefined },
-    { k: "spouse", title: "Pasangan", hint: "Suami atau istri" },
+    {
+      k: "spouse",
+      title: "Pasangan",
+      hint: spouses.length ? `Sudah punya pasangan: ${spouseNames}. Tambahkan hanya untuk pernikahan lain.` : "Suami atau istri",
+    },
   ];
 
   function validate(): string | null {
-    if (step === 0 && !rel) return "Pilih dulu siapa yang ingin ditambahkan.";
-    if (step === 1 && !v.givenName.trim()) return "Nama belum diisi. Tulis nama yang biasa dipakai keluarga.";
-    if (step === 2 && v.sex === "U") return "Pilih laki-laki atau perempuan.";
-    if (step === 3 && v.birthQualifier !== "unknown") {
+    if (cur === "rel" && !rel) return "Pilih dulu siapa yang ingin ditambahkan.";
+    if (cur === "other" && other === undefined) return "Pilih salah satu, atau pilih Tidak tahu.";
+    if (cur === "name" && !v.givenName.trim()) return "Nama belum diisi. Tulis nama yang biasa dipakai keluarga.";
+    if (cur === "sex" && v.sex === "U") return "Pilih laki-laki atau perempuan.";
+    if (cur === "birth" && v.birthQualifier !== "unknown") {
       const y = Number(v.birthYear);
       if (!v.birthYear || !Number.isInteger(y) || y < 1000 || y > fam.view.currentYear) return "Tulis tahun dengan 4 angka, misalnya 1965. Atau pilih Tidak tahu.";
     }
@@ -75,7 +96,7 @@ export function AddWizard() {
     if (!rel) return;
     setBusy(true);
     setError(null);
-    const res = await addRelativeAction(anchor, rel, toInput(v));
+    const res = await addRelativeAction(anchor, rel, toInput(v), rel === "child" && spouses.length >= 2 ? (other ?? null) : undefined);
     setBusy(false);
     if (!res.ok) return setError(res.error);
     const id = res.data;
@@ -96,18 +117,18 @@ export function AddWizard() {
     <div className="page">
       <div className="page-inner">
         <p className="mut" style={{ margin: 0 }}>
-          Langkah {step + 1} dari {STEPS}
+          Langkah {step + 1} dari {flow.length}
         </p>
-        <div className="prog" role="progressbar" aria-valuemin={1} aria-valuemax={STEPS} aria-valuenow={step + 1} aria-label="Kemajuan">
-          <i style={{ width: `${((step + 1) / STEPS) * 100}%` }} />
+        <div className="prog" role="progressbar" aria-valuemin={1} aria-valuemax={flow.length} aria-valuenow={step + 1} aria-label="Kemajuan">
+          <i style={{ width: `${((step + 1) / flow.length) * 100}%` }} />
         </div>
         {error && (
           <p className="err" role="alert">
             {error}
           </p>
         )}
-        <motion.div key={step} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.25 }}>
-          {step === 0 && (
+        <motion.div key={cur} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.25 }}>
+          {cur === "rel" && (
             <>
               <h2 className="q">
                 Siapa yang ingin ditambahkan untuk <b>{anchor === fam.selfId ? "Anda" : displayName(a)}</b>?
@@ -124,7 +145,7 @@ export function AddWizard() {
                 <label className="lb" htmlFor="anchor" style={{ marginTop: 12 }}>
                   Atau tambahkan untuk orang lain
                 </label>
-                <select className="in" id="anchor" value={anchor} onChange={(e) => { setAnchor(e.target.value); setRel(null); }}>
+                <select className="in" id="anchor" value={anchor} onChange={(e) => { setAnchor(e.target.value); setRel(null); setOther(undefined); }}>
                   {own.map((id) => {
                     const p = fam.person(id);
                     return p ? <option key={id} value={id}>{displayName(p)}{id === fam.selfId ? " (Anda)" : ""}</option> : null;
@@ -133,7 +154,25 @@ export function AddWizard() {
               </div>
             </>
           )}
-          {step === 1 && (
+          {cur === "other" && (
+            <>
+              <h2 className="q">Anak dari {aName} dan siapa?</h2>
+              <div className="stack">
+                {spouses.map((id) => {
+                  const p = fam.person(id);
+                  return p ? (
+                    <button key={id} type="button" className="choice" aria-pressed={other === id} onClick={() => setOther(id)}>
+                      {displayName(p)}
+                    </button>
+                  ) : null;
+                })}
+                <button type="button" className="choice" aria-pressed={other === null} onClick={() => setOther(null)}>
+                  <span>Tidak tahu<small>Hanya dicatat sebagai anak dari {aName}</small></span>
+                </button>
+              </div>
+            </>
+          )}
+          {cur === "name" && (
             <>
               <h2 className="q">Siapa namanya?</h2>
               <div className="stack">
@@ -149,7 +188,7 @@ export function AddWizard() {
               </div>
             </>
           )}
-          {step === 2 && (
+          {cur === "sex" && (
             <>
               <h2 className="q">{newName} laki-laki atau perempuan?</h2>
               <div className="stack">
@@ -158,7 +197,7 @@ export function AddWizard() {
               </div>
             </>
           )}
-          {step === 3 && (
+          {cur === "birth" && (
             <>
               <h2 className="q">Kapan {newName} lahir?</h2>
               <div className="stack">
@@ -174,7 +213,7 @@ export function AddWizard() {
               </div>
             </>
           )}
-          {step === 4 && (
+          {cur === "alive" && (
             <>
               <h2 className="q">Apakah {newName} masih hidup?</h2>
               <div className="stack">
@@ -185,40 +224,48 @@ export function AddWizard() {
               </div>
             </>
           )}
-          {step === 5 && (
+          {cur === "death" && (
             <>
-              <h2 className="q">{v.isDeceased ? `Kapan ${newName} wafat, dan di mana dimakamkan?` : `${newName} tinggal di kota mana sekarang?`}</h2>
-              <div className="stack">
-                {v.isDeceased ? (
-                  <>
-                    <div>
-                      <label className="lb" htmlFor="w-death">Tahun wafat (boleh kosong)</label>
-                      <input ref={firstField} className="in" id="w-death" inputMode="numeric" maxLength={4} value={v.deathYear} onChange={(e) => set("deathYear", e.target.value.replace(/\D/g, ""))} />
-                    </div>
-                    <div>
-                      <label className="lb" htmlFor="w-burial">Tempat dimakamkan (boleh kosong)</label>
-                      <input className="in" id="w-burial" value={v.burialPlace} onChange={(e) => set("burialPlace", e.target.value)} />
-                    </div>
-                  </>
-                ) : (
-                  <div>
-                    <label className="lb" htmlFor="w-dom">Kota tempat tinggal (boleh kosong)</label>
-                    <input ref={firstField} className="in" id="w-dom" value={v.domicile} onChange={(e) => set("domicile", e.target.value)} placeholder="Contoh: Yogyakarta" />
-                  </div>
-                )}
-                <div className="card" style={{ marginTop: 8 }}>
-                  <h3>Ringkasan</h3>
-                  <dl className="facts" style={{ margin: 0 }}>
-                    <dt>Nama</dt>
-                    <dd>{[v.givenName, v.surname].filter(Boolean).join(" ")}</dd>
-                    <dt>Hubungan</dt>
-                    <dd>{options.find((o) => o.k === rel)?.title} dari {aName}</dd>
-                    <dt>Lahir</dt>
-                    <dd>{v.birthQualifier === "unknown" ? "Tidak diketahui" : `${v.birthQualifier === "about" ? "Sekitar " : ""}${v.birthYear}`}</dd>
-                  </dl>
-                </div>
+              <h2 className="q">Kapan {newName} wafat?</h2>
+              <div>
+                <label className="lb" htmlFor="w-death">Tahun wafat (boleh kosong)</label>
+                <input ref={firstField} className="in" id="w-death" inputMode="numeric" maxLength={4} value={v.deathYear} onChange={(e) => set("deathYear", e.target.value.replace(/\D/g, ""))} />
               </div>
             </>
+          )}
+          {cur === "burial" && (
+            <>
+              <h2 className="q">Di mana {newName} dimakamkan?</h2>
+              <div>
+                <label className="lb" htmlFor="w-burial">Tempat dimakamkan (boleh kosong)</label>
+                <input ref={firstField} className="in" id="w-burial" value={v.burialPlace} onChange={(e) => set("burialPlace", e.target.value)} />
+              </div>
+            </>
+          )}
+          {cur === "place" && (
+            <>
+              <h2 className="q">{newName} tinggal di kota mana sekarang?</h2>
+              <div>
+                <label className="lb" htmlFor="w-dom">Kota tempat tinggal (boleh kosong)</label>
+                <input ref={firstField} className="in" id="w-dom" value={v.domicile} onChange={(e) => set("domicile", e.target.value)} placeholder="Contoh: Yogyakarta" />
+              </div>
+            </>
+          )}
+          {last && (
+            <div className="card" style={{ marginTop: 18 }}>
+              <h3>Ringkasan</h3>
+              <dl className="facts" style={{ margin: 0 }}>
+                <dt>Nama</dt>
+                <dd>{[v.givenName, v.surname].filter(Boolean).join(" ")}</dd>
+                <dt>Hubungan</dt>
+                <dd>
+                  {options.find((o) => o.k === rel)?.title} dari {aName}
+                  {other && fam.person(other) ? ` dan ${firstName(fam.person(other) as NonNullable<ReturnType<typeof fam.person>>)}` : ""}
+                </dd>
+                <dt>Lahir</dt>
+                <dd>{v.birthQualifier === "unknown" ? "Tidak diketahui" : `${v.birthQualifier === "about" ? "Sekitar " : ""}${v.birthYear}`}</dd>
+              </dl>
+            </div>
           )}
         </motion.div>
         <div className="wbar">
@@ -227,7 +274,7 @@ export function AddWizard() {
           ) : (
             <span />
           )}
-          {step < STEPS - 1 ? (
+          {!last ? (
             <button type="button" className="btn" onClick={next}>Lanjut</button>
           ) : (
             <button type="button" className="btn" onClick={save} disabled={busy}>{busy ? "Menyimpan…" : "Simpan ke pohon"}</button>

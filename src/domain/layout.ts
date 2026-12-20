@@ -96,7 +96,9 @@ export function layoutTree(ix: FamilyIndex, focusId: string, maxNodes = 400): Tr
     const seq = dir === -1 ? gens : [...gens].reverse();
     for (const g of seq) {
       const row = levels.get(g) as string[][];
-      const keyed = row.map((b, i) => ({ b, k: bary(b, dir) ?? i, i }));
+      // A block with no neighbours this way (a childless couple on a downward sweep) keeps the
+      // place its other side gives it, rather than its index, which is not on the same scale.
+      const keyed = row.map((b, i) => ({ b, k: bary(b, dir) ?? bary(b, dir === -1 ? 1 : -1) ?? i, i }));
       keyed.sort((p, q) => p.k - q.k || p.i - q.i);
       levels.set(g, keyed.map((e) => e.b));
       setSlots();
@@ -140,7 +142,30 @@ export function layoutTree(ix: FamilyIndex, focusId: string, maxNodes = 400): Tr
       left.set(b, xs[i] as number);
     });
   };
+  // Within a couple, the partner whose family is in view sits on that family's side, so a spouse
+  // never ends up between their partner and the partner's siblings, and in-laws stand above
+  // their own child instead of across the whole tree.
+  const familySide = (id: string, block: string[]): number | null => {
+    const ps = ix.parents(id).filter((p) => gen.has(p));
+    const sibs = [...new Set(ps.flatMap((p) => ix.children(p)))].filter((c) => gen.has(c) && !block.includes(c));
+    const xs = (sibs.length ? sibs : ps).map(centerOf);
+    return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+  };
+  const orderWithinBlocks = () => {
+    for (const g of gens) {
+      for (const b of levels.get(g) as string[][]) {
+        if (b.length < 2) continue;
+        // Where each end's own family stands: their siblings if any are in view, else their parents.
+        const first = familySide(b[0] as string, b);
+        const lastC = familySide(b[b.length - 1] as string, b);
+        const mid = (left.get(b) as number) + width(b) / 2;
+        const swap = first != null && lastC != null ? first > lastC : first != null ? first > mid : lastC != null ? lastC < mid : false;
+        if (swap) b.reverse();
+      }
+    }
+  };
   for (let it = 0; it < 24; it++) {
+    if (it === 12) orderWithinBlocks();
     for (const g of it % 2 ? [...gens].reverse() : gens) relaxRow(g);
   }
 
