@@ -40,6 +40,7 @@ export function TreeView() {
 
   const [sel, setSel] = useState<string | null>(null);
   const [exp, setExp] = useState(0);
+  const [panOpen, setPanOpen] = useState(false);
   const selGen = sel ? (at.get(sel)?.gen ?? null) : null;
 
   const px = (id: string) => (at.get(id)?.x ?? 0) * CARD_W;
@@ -73,6 +74,15 @@ export function TreeView() {
     },
     [at, apply, CARD_W, CARD_H],
   );
+
+  /** Move the view by a share of the visible area: the button and arrow-key alternative to dragging. */
+  const panBy = (dx: number, dy: number) => {
+    const c = canvas.current;
+    if (!c) return;
+    v.current.x -= dx * c.clientWidth * 0.35;
+    v.current.y -= dy * c.clientHeight * 0.35;
+    apply(true);
+  };
 
   const zoomBy = (f: number) => {
     const c = canvas.current;
@@ -277,7 +287,14 @@ export function TreeView() {
         onClick={(e) => {
           if (!moved.current && e.target === e.currentTarget) setSel(null);
         }}
-        onKeyDown={(e) => e.key === "Escape" && setSel(null)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") return setSel(null);
+          const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+          if (step) {
+            e.preventDefault();
+            panBy(step[0] ?? 0, step[1] ?? 0);
+          }
+        }}
         role="presentation"
       >
         <div className="world" ref={world}>
@@ -305,6 +322,13 @@ export function TreeView() {
                 aria-expanded={open}
                 aria-label={`${displayName(p)}${open ? ", ketuk lagi untuk info lengkap" : ""}`}
                 onClick={() => tap(n.id)}
+                onFocus={(e) => {
+                  // Keyboard users: bring a card that Tab moved to into view.
+                  if (!e.currentTarget.matches(":focus-visible")) return;
+                  const c = canvas.current?.getBoundingClientRect();
+                  const r = e.currentTarget.getBoundingClientRect();
+                  if (c && (r.left < c.left || r.right > c.right || r.top < c.top || r.bottom > c.bottom - 72)) centerOn(n.id);
+                }}
               >
                 <Avatar person={p} linked={linked} />
                 <b>{displayName(p)}</b>
@@ -354,9 +378,21 @@ export function TreeView() {
         showLinkHint && <LinkHint />
       )}
       <div className="tools">
+        {panOpen && (
+          <fieldset className="pad">
+            <legend className="sr-only">Geser pohon</legend>
+            <button type="button" className="pill" onClick={() => panBy(0, -1)}>↑ Atas</button>
+            <button type="button" className="pill" onClick={() => panBy(-1, 0)}>← Kiri</button>
+            <button type="button" className="pill" onClick={() => panBy(1, 0)}>Kanan →</button>
+            <button type="button" className="pill" onClick={() => panBy(0, 1)}>↓ Bawah</button>
+          </fieldset>
+        )}
         <button type="button" className="pill" onClick={() => zoomBy(1 / 1.2)}>− Kecil</button>
         <button type="button" className="pill" onClick={() => { setSel(null); centerOn(selfId); }}>Ke saya</button>
         <button type="button" className="pill" onClick={() => zoomBy(1.2)}>+ Besar</button>
+        <button type="button" className="pill" aria-expanded={panOpen} onClick={() => setPanOpen((o) => !o)}>
+          {panOpen ? "Selesai" : "Geser"}
+        </button>
       </div>
     </>
   );

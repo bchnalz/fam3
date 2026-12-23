@@ -166,7 +166,18 @@ export async function createTreeWithSelf(userId: string, self: PersonInput) {
  * Add a relative of `anchorId`. Parents of a new child are the anchor and the
  * anchor's only spouse; a new sibling shares the anchor's parents.
  */
-export async function addRelative(userId: string, anchorId: string, relation: Relation, input: PersonInput): Promise<string> {
+/**
+ * `otherParentId` (children only): the anchor's spouse who is the child's other parent, or null when
+ * not known. Left out, a child gets the anchor's only spouse as second parent; with several spouses
+ * the caller must choose, so no child is silently given one parent.
+ */
+export async function addRelative(
+  userId: string,
+  anchorId: string,
+  relation: Relation,
+  input: PersonInput,
+  otherParentId?: string | null,
+): Promise<string> {
   const m = await requireEditor(userId);
   const db = await getDb();
   return db.transaction(async (tx) => {
@@ -194,7 +205,13 @@ export async function addRelative(userId: string, anchorId: string, relation: Re
     if (relation === "child") {
       const spouses = await liveSpouses(tx, m.treeId, anchorId);
       const parents = [anchorId];
-      if (spouses.length === 1) parents.push(spouses[0] as string);
+      if (otherParentId) {
+        if (!spouses.includes(otherParentId)) throw new UserFacingError(`Orang tua yang dipilih bukan pasangan ${anchor.givenName}.`);
+        parents.push(otherParentId);
+      } else if (otherParentId === undefined) {
+        if (spouses.length > 1) throw new UserFacingError(`${anchor.givenName} punya lebih dari satu pasangan. Pilih dulu orang tua anak yang satunya.`);
+        if (spouses.length === 1) parents.push(spouses[0] as string);
+      }
       await tx.insert(parentChild).values(parents.map((p) => ({ treeId: m.treeId, childId: created.id, parentId: p })));
     } else if (relation === "parent") {
       await tx.insert(parentChild).values({ treeId: m.treeId, childId: anchorId, parentId: created.id });
